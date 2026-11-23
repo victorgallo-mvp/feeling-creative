@@ -14,7 +14,7 @@ export const batchesRouter = Router();
 batchesRouter.use(requireAuth);
 
 const LIST = `
-  SELECT b.*, c.name AS client_name, c.logo_key AS client_logo_key, c.instagram_handle, c.whatsapp,
+  SELECT b.*, c.name AS client_name, c.logo_key AS client_logo_key, c.instagram_handle, c.whatsapp, c.manager_id,
          d.name AS designer_name, m.name AS manager_name,
          (SELECT count(*)::int FROM creatives WHERE batch_id = b.id) AS total,
          (SELECT count(*)::int FROM creatives WHERE batch_id = b.id AND status IN ('approved','auto_approved')) AS approved,

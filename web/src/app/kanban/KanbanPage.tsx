@@ -2,7 +2,7 @@ import { useState, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
-import type { BatchSummary, Client, KanbanStatus } from '../../api/types';
+import type { BatchSummary, Client, KanbanStatus, User } from '../../api/types';
 import { Avatar, Badge, Button, Field, Input, Modal, PageTitle, Select, Spinner, Stars } from '../../components/ui';
 import { KANBAN_LABEL, MONTHS, daysAgo } from '../../lib/format';
 import { toast, toastError } from '../../components/toastStore';
@@ -12,6 +12,7 @@ import { BatchActions } from '../batches/BatchActions';
 
 const COLUMNS: KanbanStatus[] = ['briefing', 'em_producao', 'enviado_aprovacao', 'aprovado', 'programado'];
 const MANUAL: KanbanStatus[] = ['briefing', 'em_producao', 'programado'];
+const MANAGER_FILTER_KEY = 'feeling_kanban_manager';
 
 export function KanbanPage() {
   const now = new Date();
@@ -19,6 +20,11 @@ export function KanbanPage() {
   const [year, setYear] = useState(now.getFullYear());
   const [creating, setCreating] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  // Filtro por gestor responsável: '' = todos, 'none' = clientes sem responsável. A escolha fica lembrada neste navegador.
+  const [manager, setManagerState] = useState<string>(() => { try { return localStorage.getItem(MANAGER_FILTER_KEY) ?? ''; } catch { return ''; } });
+  const setManager = (v: string) => { setManagerState(v); try { if (v) localStorage.setItem(MANAGER_FILTER_KEY, v); else localStorage.removeItem(MANAGER_FILTER_KEY); } catch { /* sem storage: só não lembra */ } };
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<User[]>('/api/users') });
+  const byManager = (b: BatchSummary) => !manager || (manager === 'none' ? b.manager_id == null : String(b.manager_id) === manager);
   const qc = useQueryClient();
   const batches = useQuery({ queryKey: ['batches', month, year, showArchived], queryFn: () => api.get<BatchSummary[]>(`/api/batches?month=${month}&year=${year}${showArchived ? '&archived=1' : ''}`) });
   const archivedCount = useQuery({ queryKey: ['batches', 'archived-count', month, year], queryFn: () => api.get<BatchSummary[]>(`/api/batches?month=${month}&year=${year}&archived=1`), select: (d) => d.length });
@@ -47,6 +53,11 @@ export function KanbanPage() {
         <div className="flex gap-2">
           <Select value={month} onChange={(e) => setMonth(Number(e.target.value))} className="w-36">{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</Select>
           <Select value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-24">{years.map((y) => <option key={y} value={y}>{y}</option>)}</Select>
+          <Select value={manager} onChange={(e) => setManager(e.target.value)} className={`w-48 ${manager ? 'font-medium ring-2 ring-brand-500' : ''}`} title="Filtrar por gestor responsável">
+            <option value="">Todos os responsáveis</option>
+            {users.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            <option value="none">Sem responsável</option>
+          </Select>
         </div>
         <button type="button" onClick={() => setShowArchived((v) => !v)} className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${showArchived ? 'bg-neutral-900 text-white' : 'text-neutral-500 hover:bg-neutral-100'}`}>
           {showArchived ? '← Voltar ao Kanban' : `Arquivados${archivedCount.data ? ` (${archivedCount.data})` : ''}`}
@@ -59,7 +70,7 @@ export function KanbanPage() {
       {batches.isLoading ? <Spinner /> : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
           {COLUMNS.map((col) => {
-            const items = (batches.data ?? []).filter((b) => b.kanban_status === col);
+            const items = (batches.data ?? []).filter((b) => b.kanban_status === col && byManager(b));
             return (
               <div key={col} onDragOver={(e) => MANUAL.includes(col) && e.preventDefault()} onDrop={(e) => onDrop(e, col)}
                 className={`min-h-40 rounded-xl p-2 ${MANUAL.includes(col) ? 'bg-neutral-100' : 'bg-neutral-100/60 ring-1 ring-inset ring-dashed ring-neutral-300'}`}>
@@ -102,7 +113,7 @@ function Card({ b, draggable }: { b: BatchSummary; draggable: boolean }) {
         <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${pct}%` }} />
       </div>
       <div className="mt-2 flex items-center justify-between text-[11px] text-neutral-500">
-        <span className="truncate">{b.designer_name ?? '—'} · {b.manager_name ?? '—'}</span>
+        <span className="truncate">{b.manager_name ?? 'sem responsável'}</span>
         {b.stuck ? <span className="font-semibold text-red-600">⚠ {days}d parado</span> : <span>{days}d</span>}
       </div>
       {b.feedback_rating && <div className="mt-2 flex items-center gap-1.5 text-[11px] text-neutral-500" title={b.feedback_comment ?? ''}><Stars value={b.feedback_rating} size={12} /><span className="truncate">{b.feedback_comment}</span></div>}

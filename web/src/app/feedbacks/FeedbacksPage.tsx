@@ -92,7 +92,7 @@ export function FeedbacksPage() {
                 {r.comment && <div className="mt-1.5 rounded-md bg-neutral-50 px-3 py-2 text-sm text-neutral-800">“{r.comment}”</div>}
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-neutral-500">
                   <span>{fmtDate(r.at, true)}</span>
-                  <span>{r.designer_name ?? '—'} / {r.manager_name ?? '—'}</span>
+                  <span>{r.manager_name ?? 'sem responsável'}</span>
                   <Link to={`/app/lotes/${r.batch_id}`} className="font-medium text-neutral-900 underline">Abrir lote</Link>
                   {!r.read_at && <button onClick={() => read.mutate(r.batch_id)} className="underline">marcar como visto</button>}
                 </div>

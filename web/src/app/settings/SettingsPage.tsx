@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import type { User } from '../../api/types';
 import { useAuth } from '../AuthContext';
-import { Button, Field, Input, Select, Spinner, Textarea } from '../../components/ui';
+import { Badge, Button, Field, Input, Modal, Spinner, Textarea } from '../../components/ui';
 import { toast, toastError } from '../../components/toastStore';
 
 export function SettingsPage() {
@@ -20,10 +20,13 @@ export function SettingsPage() {
   });
 
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<User[]>('/api/users') });
-  const [nu, setNu] = useState({ name: '', email: '', password: '', role: 'designer' as 'designer' | 'gestor' });
+  const [nu, setNu] = useState({ name: '', email: '', password: '' });
+  const [editing, setEditing] = useState<User | null>(null);
+  // Só o nome é obrigatório. Senha, se informada, precisa de 6+ caracteres e de um e-mail junto.
+  const nuInvalid = !nu.name.trim() || (!!nu.password && (nu.password.length < 6 || !nu.email.trim()));
   const createUser = useMutation({
     mutationFn: () => api.post('/api/users', nu),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['users'] }); setNu({ name: '', email: '', password: '', role: 'designer' }); toast('Usuário criado'); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['users'] }); setNu({ name: '', email: '', password: '' }); toast('Pessoa adicionada à equipe'); },
     onError: toastError,
   });
 
@@ -42,21 +45,57 @@ export function SettingsPage() {
       <section className="space-y-3 rounded-xl bg-white p-5 ring-1 ring-neutral-200">
         <h2 className="display text-xl">Equipe</h2>
         <ul className="divide-y divide-neutral-100 text-sm">
-          {users.data?.map((u) => <li key={u.id} className="flex justify-between py-1.5"><span>{u.name} <span className="text-neutral-400">· {u.email}</span></span><span className="text-neutral-500">{u.role}</span></li>)}
+          {users.data?.map((u) => (
+            <li key={u.id} className="flex items-center gap-2 py-1.5">
+              <span className="min-w-0 flex-1 truncate">{u.name}{u.email && <span className="text-neutral-400"> · {u.email}</span>}</span>
+              {u.has_login === false && <Badge>sem login</Badge>}
+              {isManager && <button onClick={() => setEditing(u)} className="text-xs font-medium underline">editar</button>}
+            </li>
+          ))}
         </ul>
         {isManager && (
           <div className="space-y-2 border-t border-neutral-100 pt-3">
-            <div className="text-sm font-medium">Novo usuário</div>
+            <div className="text-sm font-medium">Nova pessoa</div>
+            <p className="text-xs text-neutral-500">Só o nome é obrigatório: a pessoa já pode ser marcada como gestor responsável de um cliente. Preencha e-mail e senha apenas se ela for entrar no sistema.</p>
             <div className="grid grid-cols-2 gap-2">
               <Input placeholder="Nome" value={nu.name} onChange={(e) => setNu({ ...nu, name: e.target.value })} />
-              <Input placeholder="E-mail" type="email" value={nu.email} onChange={(e) => setNu({ ...nu, email: e.target.value })} />
-              <Input placeholder="Senha (mín. 6)" type="password" value={nu.password} onChange={(e) => setNu({ ...nu, password: e.target.value })} />
-              <Select value={nu.role} onChange={(e) => setNu({ ...nu, role: e.target.value as any })}><option value="designer">Designer</option><option value="gestor">Gestor</option></Select>
+              <Input placeholder="E-mail (opcional)" type="email" value={nu.email} onChange={(e) => setNu({ ...nu, email: e.target.value })} />
+              <Input placeholder="Senha (opcional, mín. 6)" type="password" autoComplete="new-password" value={nu.password} onChange={(e) => setNu({ ...nu, password: e.target.value })} />
             </div>
-            <Field label=""><Button onClick={() => createUser.mutate()} loading={createUser.isPending} disabled={!nu.name || !nu.email || nu.password.length < 6}>Criar usuário</Button></Field>
+            <Field label=""><Button onClick={() => createUser.mutate()} loading={createUser.isPending} disabled={nuInvalid}>Adicionar</Button></Field>
           </div>
         )}
       </section>
+      <UserModal user={editing} onClose={() => setEditing(null)} />
     </div>
+  );
+}
+
+/** Editar pessoa da equipe: corrigir o nome ou completar e-mail e senha para ela passar a ter login. */
+function UserModal({ user, onClose }: { user: User | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [f, setF] = useState({ name: '', email: '', password: '' });
+  useEffect(() => { if (user) setF({ name: user.name, email: user.email ?? '', password: '' }); }, [user]);
+  const save = useMutation({
+    mutationFn: () => api.put(`/api/users/${user!.id}`, f),
+    // 'clients' e 'batches' também: o nome do responsável aparece nessas telas.
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['users'] }); qc.invalidateQueries({ queryKey: ['clients'] }); qc.invalidateQueries({ queryKey: ['batches'] }); toast('Pessoa salva'); onClose(); },
+    onError: toastError,
+  });
+  const invalid = !f.name.trim() || (!!f.password && (f.password.length < 6 || !f.email.trim()));
+  return (
+    <Modal open={!!user} onClose={onClose} title="Editar pessoa da equipe">
+      <div className="space-y-3">
+        <Field label="Nome"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="E-mail" hint="Opcional"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+          <Field label={user?.has_login ? 'Nova senha' : 'Senha'} hint={user?.has_login ? 'Em branco mantém a atual' : 'Opcional; com e-mail e senha a pessoa passa a ter login'}><Input type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} placeholder="mín. 6" /></Field>
+        </div>
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={invalid}>Salvar</Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

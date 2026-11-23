@@ -29,7 +29,7 @@ export function ClientsPage() {
         <div className="overflow-hidden rounded-xl bg-white ring-1 ring-neutral-200">
           <table className="w-full text-sm">
             <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
-              <tr><th className="px-4 py-2">Cliente</th><th className="px-4 py-2">Link de aprovação</th><th className="px-4 py-2">WhatsApp</th><th className="px-4 py-2">Designer / Gestor</th><th className="px-4 py-2">Avaliação</th><th className="px-4 py-2">Auto-aprovação</th><th /></tr>
+              <tr><th className="px-4 py-2">Cliente</th><th className="px-4 py-2">Link de aprovação</th><th className="px-4 py-2">WhatsApp</th><th className="px-4 py-2">Responsável</th><th className="px-4 py-2">Avaliação</th><th className="px-4 py-2">Auto-aprovação</th><th /></tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
               {clients.data.map((c) => (
@@ -44,7 +44,7 @@ export function ClientsPage() {
                     ) : <span className="text-xs text-neutral-400">nenhum link gerado</span>}
                   </td>
                   <td className="px-4 py-2 text-neutral-600">{c.whatsapp ?? '—'}</td>
-                  <td className="px-4 py-2 text-neutral-600">{c.designer_name ?? '—'} / {c.manager_name ?? '—'}</td>
+                  <td className="px-4 py-2 text-neutral-600">{c.manager_name ?? <span className="text-neutral-400">sem responsável</span>}</td>
                   <td className="px-4 py-2">{c.feedback_avg != null ? <Link to="/app/feedbacks" className="flex items-center gap-1.5" title={c.last_feedback?.comment ?? ''}><span className={`font-semibold ${c.feedback_avg <= 2.5 ? 'text-red-600' : ''}`}>{c.feedback_avg.toFixed(1)}</span><Stars value={Math.round(c.feedback_avg)} size={13} /><span className="text-xs text-neutral-400">({c.feedback_count})</span></Link> : <span className="text-xs text-neutral-400">sem avaliação</span>}</td>
                   <td className="px-4 py-2">{c.auto_approve_enabled ? <Badge tone="amber">Ligada · {c.auto_approve_days}d</Badge> : <Badge>Desligada</Badge>}</td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">
@@ -103,10 +103,7 @@ function ClientModal({ client, onClose }: { client: Client | 'new' | null; onClo
           <Field label="@ do Instagram"><Input value={f.instagram_handle} onChange={(e) => set('instagram_handle', e.target.value)} placeholder="sportfitness" /></Field>
           <Field label="WhatsApp" hint="DDD + número; o +55 é adicionado"><Input value={f.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} placeholder="31 99999-9999" /></Field>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Designer"><Select value={f.designer_id} onChange={(e) => set('designer_id', e.target.value ? Number(e.target.value) : '')}><option value="">—</option>{users.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select></Field>
-          <Field label="Gestor"><Select value={f.manager_id} onChange={(e) => set('manager_id', e.target.value ? Number(e.target.value) : '')}><option value="">—</option>{users.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select></Field>
-        </div>
+        <Field label="Gestor responsável" hint="Pessoas cadastradas em Configurações › Equipe"><Select value={f.manager_id} onChange={(e) => set('manager_id', e.target.value ? Number(e.target.value) : '')}><option value="">Sem responsável</option>{users.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select></Field>
         <Field label="Logo" hint="JPG, PNG ou WebP"><Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} /></Field>
         <div className="rounded-lg bg-neutral-50 p-3">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.auto_approve_enabled} onChange={(e) => set('auto_approve_enabled', e.target.checked)} /> Auto-aprovação por prazo</label>

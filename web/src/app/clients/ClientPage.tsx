@@ -27,7 +27,7 @@ export function ClientPage() {
         <Avatar src={c.logo_url} name={c.name} size={44} />
         <div>
           <h1 className="display text-3xl text-black">{c.name}</h1>
-          <div className="text-sm text-neutral-500">{c.instagram_handle && `@${c.instagram_handle} · `}{c.whatsapp ?? 'sem WhatsApp'} · {c.designer_name ?? '—'} / {c.manager_name ?? '—'}</div>
+          <div className="text-sm text-neutral-500">{c.instagram_handle && `@${c.instagram_handle} · `}{c.whatsapp ?? 'sem WhatsApp'} · {c.manager_name ? `responsável: ${c.manager_name}` : 'sem responsável'}</div>
         </div>
         <div className="flex-1" />
         <Button onClick={() => setCreating(true)}>+ Novo lote</Button>

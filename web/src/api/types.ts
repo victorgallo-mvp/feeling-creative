@@ -1,5 +1,5 @@
 export type Role = 'designer' | 'gestor';
-export interface User { id: number; name: string; email: string; role: Role }
+export interface User { id: number; name: string; email: string | null; role: Role; has_login?: boolean }
 
 export type KanbanStatus = 'briefing' | 'em_producao' | 'enviado_aprovacao' | 'aprovado' | 'programado';
 export type CreativeType = 'estatica' | 'carrossel' | 'story' | 'video';
@@ -32,7 +32,7 @@ export interface BatchSummary {
   feedback_rating: number | null; feedback_comment: string | null; feedback_at: string | null; feedback_read_at: string | null;
   archived_at: string | null;
   client_name: string; client_logo_url: string | null; instagram_handle: string | null; whatsapp: string | null;
-  designer_name: string | null; manager_name: string | null;
+  designer_name: string | null; manager_id: number | null; manager_name: string | null;
   total: number; approved: number; rejected: number; pending: number; stuck: boolean; link: string | null;
 }
 
