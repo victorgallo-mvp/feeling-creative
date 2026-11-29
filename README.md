@@ -93,6 +93,22 @@ Pode haver mais de um lote por cliente no mesmo mês; o lote tem um nome opciona
 
 Estrutura pronta, **desligada por padrão** (`auto_approve_enabled = false` em cada cliente). O job (`AUTO_APPROVE_CRON`, fuso America/Sao_Paulo) marca como `auto_approved` as artes pendentes de clientes com a opção ligada quando `max(envio do link, criação da versão vigente) + auto_approve_days` já passou, registra `decisions(source='auto')` e o evento `creative_auto_approved`.
 
+### Respostas só valem no envio
+
+No link do cliente, aprovar / pedir ajustes fica como rascunho no aparelho dele (`localStorage`). Nada chega à agência até ele preencher a avaliação (nota de 1 a 5 + uma frase) e tocar em **Enviar respostas**: aí `POST /api/a/:token/submit` grava todas as decisões e o feedback numa única transação. Enquanto não enviar, o painel mostra tudo como pendente. Antes de enviar ele pode rever e trocar qualquer resposta; depois, só com nova versão.
+
+### Vídeo para análise
+
+Lote separado (`batches.kind = 'video'`), criado pelo botão **+ Vídeo para análise** do Kanban ou da página do cliente; o "+ Novo lote" continua criando lote de artes, sem passo extra. O lote de vídeo só aceita MP4 (tipo de arte `video_analise`) e tem mensagem de WhatsApp própria (Configurações). No link, o cliente vê só o player, sem legenda, feed ou termos de Instagram: pausa, toca em **Marcar ajuste** e escreve o que mudar naquele ponto; depois aprova ou pede ajustes (exige ao menos uma marcação ou um comentário; motivo gravado como `outro`). As marcações vão junto no envio e ficam em `creative_notes` (arte, versão, tempo em segundos, texto). No painel, o card lista as marcações (clicar no tempo leva o player ao ponto); cada nova versão começa sem marcações e as anteriores ficam no Histórico da arte.
+
+### Cliente removido
+
+Remover um cliente não apaga nada (`clients.deleted_at`). Daí em diante ele some de Clientes, dos alertas, da fila de Recusas e dos meses seguintes do Kanban, e os links param de abrir. Os lotes dele até o mês da remoção (inclusive) continuam aparecendo no Kanban ao consultar esses meses, marcados como "cliente removido" e só para consulta; o Histórico e a página Feedbacks também mantêm os registros dele.
+
+### Cadastro do cliente
+
+Além de nome, @, WhatsApp e gestor responsável: gestor de tráfego (pessoa da Equipe) e o escopo contratado, só informativo: artes estáticas feed, artes avulsas e vídeos (quantidades), stories (sim/não) e observações.
+
 ### Storage
 
 `server/src/services/storage/index.ts` expõe `saveBuffer / saveFromPath / readBuffer / delete / url`. O driver atual grava em disco (`STORAGE_PATH`) e serve em `/files/*`. Para S3 ou Google Drive (fase 2) basta implementar outro driver.

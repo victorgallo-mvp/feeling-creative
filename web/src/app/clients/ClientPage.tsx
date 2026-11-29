@@ -7,13 +7,15 @@ import { Avatar, Badge, Button, Empty, Spinner, Stars } from '../../components/u
 import { LinkActions } from '../../components/LinkActions';
 import { KANBAN_LABEL, fmtDate, monthLabel } from '../../lib/format';
 import { NewBatchModal } from '../kanban/KanbanPage';
+import { scopeLabel } from './ClientsPage';
+import type { BatchKind } from '../../api/types';
 
 /** Página do cliente: dados, todos os lotes e o link de aprovação de cada um. */
 export function ClientPage() {
   const { id } = useParams();
   const client = useQuery({ queryKey: ['client', id], queryFn: () => api.get<Client>(`/api/clients/${id}`) });
   const batches = useQuery({ queryKey: ['batches', 'client', id], queryFn: () => api.get<BatchSummary[]>(`/api/batches?client_id=${id}&all=1`) });
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<BatchKind | null>(null);
   const now = new Date();
 
   if (client.isLoading) return <Spinner />;
@@ -27,11 +29,14 @@ export function ClientPage() {
         <Avatar src={c.logo_url} name={c.name} size={44} />
         <div>
           <h1 className="display text-3xl text-black">{c.name}</h1>
-          <div className="text-sm text-neutral-500">{c.instagram_handle && `@${c.instagram_handle} · `}{c.whatsapp ?? 'sem WhatsApp'} · {c.manager_name ? `responsável: ${c.manager_name}` : 'sem responsável'}</div>
+          <div className="text-sm text-neutral-500">{c.instagram_handle && `@${c.instagram_handle} · `}{c.whatsapp ?? 'sem WhatsApp'} · {c.manager_name ? `responsável: ${c.manager_name}` : 'sem responsável'}{c.traffic_manager_name && ` · tráfego: ${c.traffic_manager_name}`}</div>
+          {scopeLabel(c) && <div className="text-sm text-neutral-500">Escopo: {scopeLabel(c)}</div>}
         </div>
         <div className="flex-1" />
-        <Button onClick={() => setCreating(true)}>+ Novo lote</Button>
+        <Button variant="secondary" onClick={() => setCreating('video')}>+ Vídeo para análise</Button>
+        <Button onClick={() => setCreating('artes')}>+ Novo lote</Button>
       </div>
+      {c.notes && <div className="whitespace-pre-wrap rounded-xl bg-white p-4 text-sm text-neutral-700 ring-1 ring-neutral-200"><span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Observações</span><br />{c.notes}</div>}
 
       <div className="grid gap-3 lg:grid-cols-3">
       {c.feedback_count > 0 && c.last_feedback && (
@@ -65,7 +70,7 @@ export function ClientPage() {
             {batches.data?.length === 0 && <tr><td className="px-4 py-6 text-center text-neutral-500" colSpan={7}>Nenhum lote ainda.</td></tr>}
             {batches.data?.map((b) => (
               <tr key={b.id} className="hover:bg-neutral-50">
-                <td className="px-4 py-2"><Link to={`/app/lotes/${b.id}`} className="font-medium hover:underline">{monthLabel(b.month, b.year)}</Link>{b.title && <div className="text-xs text-neutral-500">{b.title}</div>}</td>
+                <td className="px-4 py-2"><Link to={`/app/lotes/${b.id}`} className="font-medium hover:underline">{monthLabel(b.month, b.year)}</Link>{b.title && <div className="text-xs text-neutral-500">{b.title}</div>}{b.kind === 'video' && <Badge tone="blue">vídeo</Badge>}</td>
                 <td className="px-4 py-2"><Badge tone={b.kanban_status === 'aprovado' || b.kanban_status === 'programado' ? 'green' : b.kanban_status === 'enviado_aprovacao' ? (b.stuck ? 'red' : 'amber') : 'neutral'}>{KANBAN_LABEL[b.kanban_status]}</Badge>{b.archived_at && <Badge>arquivado</Badge>}</td>
                 <td className="px-4 py-2 text-neutral-600">{b.approved}/{b.total} aprovadas{b.rejected > 0 && <span className="text-red-700"> · {b.rejected} recusada{b.rejected > 1 && 's'}</span>}</td>
                 <td className="px-4 py-2 text-neutral-600">{b.link_sent_at ? fmtDate(b.link_sent_at, true) : '—'}{b.viewed_at && <div className="text-xs text-neutral-400">aberto {fmtDate(b.viewed_at, true)}</div>}</td>
@@ -77,7 +82,7 @@ export function ClientPage() {
           </tbody>
         </table>
       </section>
-      <NewBatchModal open={creating} onClose={() => setCreating(false)} month={now.getMonth() + 1} year={now.getFullYear()} clientId={c.id} />
+      <NewBatchModal open={!!creating} kind={creating ?? 'artes'} onClose={() => setCreating(null)} month={now.getMonth() + 1} year={now.getFullYear()} clientId={c.id} />
     </div>
   );
 }

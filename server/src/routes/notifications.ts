@@ -15,7 +15,7 @@ const SELECT = `
     JOIN batches b ON b.id = e.batch_id
     JOIN clients c ON c.id = b.client_id
     JOIN creatives cr ON cr.id = e.creative_id
-   WHERE e.kind = 'creative_rejected'`;
+   WHERE e.kind = 'creative_rejected' AND c.deleted_at IS NULL`;
 
 notificationsRouter.get('/', async (req, res) => {
   const all = req.query.all === '1';
@@ -24,7 +24,10 @@ notificationsRouter.get('/', async (req, res) => {
 });
 
 notificationsRouter.get('/count', async (_req, res) => {
-  const [r] = await query(`SELECT count(*)::int AS n FROM events WHERE kind='creative_rejected' AND read_at IS NULL`);
+  // Recusas é fila de trabalho: as de cliente removido saem daqui (continuam no Histórico).
+  const [r] = await query(
+    `SELECT count(*)::int AS n FROM events e JOIN batches b ON b.id = e.batch_id JOIN clients c ON c.id = b.client_id
+      WHERE e.kind = 'creative_rejected' AND e.read_at IS NULL AND c.deleted_at IS NULL`);
   res.json(r);
 });
 

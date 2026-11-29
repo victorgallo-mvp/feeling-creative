@@ -6,13 +6,15 @@ import { notFound, badRequest } from '../errors.js';
 import { logEvent } from '../services/events.js';
 import { upload, attachAssets, cleanupTmp, assetUrls } from '../services/uploads.js';
 import { recomputeBatchStatus } from '../services/batchStatus.js';
-import { creativesOfBatch } from '../services/creativeQueries.js';
+import { creativesOfBatch, notesOf } from '../services/creativeQueries.js';
 import { storage } from '../services/storage/index.js';
 
 export const creativesRouter = Router();
 creativesRouter.use(['/batches/:batchId/creatives', '/creatives'], requireAuth);
 
-const TYPES = ['estatica', 'carrossel', 'story', 'video'] as const;
+const TYPES = ['estatica', 'carrossel', 'story', 'video', 'video_analise'] as const;
+/** Tipos que só aceitam vídeo. 'video_analise' é o vídeo para revisão: sem legenda, com marcações no tempo. */
+const VIDEO_ONLY = ['video', 'video_analise'];
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable().or(z.literal(''));
 
 /**
@@ -30,8 +32,11 @@ creativesRouter.post('/batches/:batchId/creatives', upload.array('files', 40), a
       caption: z.string().optional().default(''),
       scheduled_date: dateSchema,
     }).parse(req.body);
-    const batch = await one(`SELECT id FROM batches WHERE id = $1`, [req.params.batchId]);
+    const batch = await one(`SELECT id, kind FROM batches WHERE id = $1`, [req.params.batchId]);
     if (!batch) throw notFound('Lote não encontrado');
+    // lote de vídeo só recebe vídeo para análise; lote de artes não recebe esse tipo
+    if (batch.kind === 'video') b.type = 'video_analise';
+    else if (b.type === 'video_analise') throw badRequest('Vídeo para análise vai em um lote próprio: use “+ Vídeo para análise” no Kanban.');
     const batchId = batch.id as number;
 
     const groups = b.mode === 'single' ? [files] : files.map((f) => [f]);
@@ -42,8 +47,9 @@ creativesRouter.post('/batches/:batchId/creatives', upload.array('files', 40), a
       for (const g of groups) {
         let type: (typeof TYPES)[number] = b.type ?? (g.length > 1 ? 'carrossel' : g[0].mimetype.startsWith('video') ? 'video' : 'estatica');
         const hasVideo = g.some((f) => f.mimetype.startsWith('video'));
-        if (type === 'video' && !g.every((f) => f.mimetype.startsWith('video'))) throw badRequest('Arte do tipo vídeo precisa de arquivo MP4');
-        if (hasVideo && type !== 'video' && type !== 'story') throw badRequest('Arquivo de vídeo só pode ser usado em arte do tipo vídeo ou story');
+        if (VIDEO_ONLY.includes(type) && !g.every((f) => f.mimetype.startsWith('video'))) throw badRequest('Arte do tipo vídeo precisa de arquivo MP4');
+        if (hasVideo && !VIDEO_ONLY.includes(type) && type !== 'story') throw badRequest('Arquivo de vídeo só pode ser usado em arte do tipo vídeo ou story');
+        if (type === 'video_analise' && g.length > 1) throw badRequest('Vídeo para análise aceita um arquivo por vez');
         const cr = await one(
           `INSERT INTO creatives (batch_id, type, caption, scheduled_date, sort_order) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
           [batchId, type, b.caption, b.scheduled_date || null, ++order], db,
@@ -91,8 +97,8 @@ creativesRouter.put('/creatives/:id', async (req, res) => {
     const mimes = await query<{ mime: string }>(
       `SELECT a.mime FROM creative_assets a JOIN creative_versions v ON v.id = a.version_id WHERE v.creative_id = $1 AND v.version = $2`, [cur.id, cur.current_version]);
     const hasVideo = mimes.some((m) => m.mime.startsWith('video'));
-    if (type === 'video' && !hasVideo) throw badRequest('Tipo vídeo exige um arquivo MP4. Suba uma nova versão com o vídeo.');
-    if (hasVideo && type !== 'video' && type !== 'story') throw badRequest('Essa arte tem vídeo; o tipo precisa ser vídeo ou story.');
+    if (VIDEO_ONLY.includes(type) && !hasVideo) throw badRequest('Tipo vídeo exige um arquivo MP4. Suba uma nova versão com o vídeo.');
+    if (hasVideo && !VIDEO_ONLY.includes(type) && type !== 'story') throw badRequest('Essa arte tem vídeo; o tipo precisa ser vídeo ou story.');
   }
   const contentChanged = caption !== cur.caption || type !== cur.type;
   const reopen = contentChanged && cur.status !== 'pending';
@@ -143,6 +149,7 @@ creativesRouter.post('/creatives/:id/versions', upload.array('files', 20), async
     const b = z.object({ note: z.string().optional(), caption: z.string().optional() }).parse(req.body);
     const cur = await one(`SELECT * FROM creatives WHERE id = $1`, [req.params.id]);
     if (!cur) throw notFound('Arte não encontrada');
+    if (cur.type === 'video_analise' && (files.length > 1 || !files[0].mimetype.startsWith('video'))) throw badRequest('Vídeo para análise: envie um único arquivo MP4');
     const version = cur.current_version + 1;
     await tx(async (db) => {
       const v = await one(`INSERT INTO creative_versions (creative_id, version, note, created_by) VALUES ($1,$2,$3,$4) RETURNING id`, [cur.id, version, b.note || null, req.user!.id], db);
@@ -170,9 +177,10 @@ creativesRouter.get('/creatives/:id/timeline', async (req, res) => {
   const versions = await query(`SELECT v.*, u.name AS created_by_name FROM creative_versions v LEFT JOIN users u ON u.id=v.created_by WHERE v.creative_id=$1 ORDER BY v.version`, [cur.id]);
   const assets = await query(`SELECT * FROM creative_assets WHERE version_id = ANY($1::int[]) ORDER BY sort_order, id`, [versions.map((v) => v.id)]);
   const decisions = await query(`SELECT * FROM decisions WHERE creative_id=$1 ORDER BY version`, [cur.id]);
+  const notes = await notesOf([cur.id]);
   res.json({
     creative: cur,
     events,
-    versions: versions.map((v) => ({ ...v, assets: assets.filter((a) => a.version_id === v.id).map(assetUrls), decision: decisions.find((d) => d.version === v.version) ?? null })),
+    versions: versions.map((v) => ({ ...v, assets: assets.filter((a) => a.version_id === v.id).map(assetUrls), decision: decisions.find((d) => d.version === v.version) ?? null, notes: notes.filter((n) => n.version === v.version) })),
   });
 });

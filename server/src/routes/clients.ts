@@ -13,7 +13,7 @@ export const clientsRouter = Router();
 clientsRouter.use(requireAuth);
 
 const SELECT = `
-  SELECT c.*, d.name AS designer_name, m.name AS manager_name,
+  SELECT c.*, d.name AS designer_name, m.name AS manager_name, t.name AS traffic_manager_name,
          (SELECT round(avg(feedback_rating)::numeric, 1)::float FROM batches WHERE client_id = c.id AND feedback_rating IS NOT NULL) AS feedback_avg,
          (SELECT count(*)::int FROM batches WHERE client_id = c.id AND feedback_rating IS NOT NULL) AS feedback_count,
          (SELECT row_to_json(lf) FROM (
@@ -27,7 +27,8 @@ const SELECT = `
              ORDER BY b.link_sent_at DESC NULLS LAST, b.id DESC LIMIT 1) lb) AS latest_batch
     FROM clients c
     LEFT JOIN users d ON d.id = c.designer_id
-    LEFT JOIN users m ON m.id = c.manager_id`;
+    LEFT JOIN users m ON m.id = c.manager_id
+    LEFT JOIN users t ON t.id = c.traffic_manager_id`;
 
 function withLogo<T extends { logo_key: string | null; latest_batch?: any }>(c: T) {
   const lb = c.latest_batch ? { ...c.latest_batch, link: publicLink(c.latest_batch.link_token) } : null;
@@ -43,7 +44,15 @@ const schema = z.object({
   manager_id: z.number().int().optional().nullable(),
   auto_approve_enabled: z.boolean().optional(),
   auto_approve_days: z.number().int().min(1).max(60).optional(),
+  // escopo contratado (informativo)
+  traffic_manager_id: z.number().int().optional().nullable(),
+  has_stories: z.boolean().optional(),
+  qty_avulsas: z.number().int().min(0).max(999).optional(),
+  qty_feed: z.number().int().min(0).max(999).optional(),
+  qty_videos: z.number().int().min(0).max(999).optional(),
+  notes: z.string().trim().max(4000).optional().nullable(),
 });
+const scopeValues = (b: z.infer<typeof schema>) => [b.traffic_manager_id ?? null, b.has_stories ?? false, b.qty_avulsas ?? 0, b.qty_feed ?? 0, b.qty_videos ?? 0, b.notes || null];
 
 function normWhatsapp(v: string | null | undefined) {
   if (!v) return null;
@@ -67,9 +76,10 @@ clientsRouter.get('/:id', async (req, res) => {
 clientsRouter.post('/', async (req, res) => {
   const b = schema.parse(req.body);
   const c = await one(
-    `INSERT INTO clients (name, instagram_handle, whatsapp, designer_id, manager_id, auto_approve_enabled, auto_approve_days)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [b.name, b.instagram_handle || null, normWhatsapp(b.whatsapp), b.designer_id ?? null, b.manager_id ?? null, b.auto_approve_enabled ?? false, b.auto_approve_days ?? 7],
+    `INSERT INTO clients (name, instagram_handle, whatsapp, designer_id, manager_id, auto_approve_enabled, auto_approve_days,
+                          traffic_manager_id, has_stories, qty_avulsas, qty_feed, qty_videos, notes)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+    [b.name, b.instagram_handle || null, normWhatsapp(b.whatsapp), b.designer_id ?? null, b.manager_id ?? null, b.auto_approve_enabled ?? false, b.auto_approve_days ?? 7, ...scopeValues(b)],
   );
   res.status(201).json(withLogo(c!));
 });
@@ -77,9 +87,10 @@ clientsRouter.post('/', async (req, res) => {
 clientsRouter.put('/:id', async (req, res) => {
   const b = schema.parse(req.body);
   const c = await one(
-    `UPDATE clients SET name=$2, instagram_handle=$3, whatsapp=$4, designer_id=$5, manager_id=$6, auto_approve_enabled=$7, auto_approve_days=$8
+    `UPDATE clients SET name=$2, instagram_handle=$3, whatsapp=$4, designer_id=$5, manager_id=$6, auto_approve_enabled=$7, auto_approve_days=$8,
+                        traffic_manager_id=$9, has_stories=$10, qty_avulsas=$11, qty_feed=$12, qty_videos=$13, notes=$14
       WHERE id=$1 AND deleted_at IS NULL RETURNING *`,
-    [req.params.id, b.name, b.instagram_handle || null, normWhatsapp(b.whatsapp), b.designer_id ?? null, b.manager_id ?? null, b.auto_approve_enabled ?? false, b.auto_approve_days ?? 7],
+    [req.params.id, b.name, b.instagram_handle || null, normWhatsapp(b.whatsapp), b.designer_id ?? null, b.manager_id ?? null, b.auto_approve_enabled ?? false, b.auto_approve_days ?? 7, ...scopeValues(b)],
   );
   if (!c) throw notFound('Cliente não encontrado');
   res.json(withLogo(c));

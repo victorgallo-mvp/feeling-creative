@@ -3,7 +3,13 @@ import type { CreativeType, CreativeStatus, KanbanStatus, RejectReason } from '.
 export const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 export const monthLabel = (m: number, y: number) => `${MONTHS[m - 1]}/${y}`;
 
-export const TYPE_LABEL: Record<CreativeType, string> = { estatica: 'Estática', carrossel: 'Carrossel', story: 'Story', video: 'Vídeo' };
+export const TYPE_LABEL: Record<CreativeType, string> = { estatica: 'Estática', carrossel: 'Carrossel', story: 'Story', video: 'Vídeo', video_analise: 'Vídeo para análise' };
+/** Tempo de vídeo em m:ss (ou h:mm:ss). */
+export function fmtTime(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+}
 export const STATUS_LABEL: Record<CreativeStatus, string> = { pending: 'Pendente', approved: 'Aprovada', rejected: 'Recusada', auto_approved: 'Auto-aprovada' };
 export const KANBAN_LABEL: Record<KanbanStatus, string> = { briefing: 'Briefing', em_producao: 'Em produção', enviado_aprovacao: 'Enviado para aprovação', aprovado: 'Aprovado', programado: 'Programado' };
 export const REASON_LABEL: Record<RejectReason, string> = { texto_legenda: 'Texto / legenda', identidade_visual: 'Identidade visual', imagem: 'Imagem', outro: 'Outro' };

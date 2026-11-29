@@ -80,10 +80,12 @@ export function FeedbacksPage() {
         <div className="space-y-2">
           {items.map((r) => (
             <div key={r.batch_id} className={`flex gap-3 rounded-xl bg-white p-3 ring-1 ${!r.read_at ? 'ring-brand-500/60' : r.rating <= 2 ? 'ring-red-200' : 'ring-neutral-200'}`}>
-              <Link to={`/app/clientes/${r.client_id}`} className="shrink-0"><Avatar src={r.client_logo_url} name={r.client_name} size={40} /></Link>
+              <span className="shrink-0"><Avatar src={r.client_logo_url} name={r.client_name} size={40} /></span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <Link to={`/app/clientes/${r.client_id}`} className="font-semibold hover:underline">{r.client_name}</Link>
+                  {r.client_deleted_at
+                    ? <span className="font-semibold">{r.client_name} <span className="rounded-full bg-red-100 px-1.5 text-[10px] font-normal text-red-800">removido</span></span>
+                    : <Link to={`/app/clientes/${r.client_id}`} className="font-semibold hover:underline">{r.client_name}</Link>}
                   <span className="text-neutral-500">· {r.title ? `${r.title} · ` : ''}{monthLabel(r.month, r.year)} · {r.total} arte{r.total !== 1 && 's'}</span>
                   <Stars value={r.rating} size={16} />
                   {r.rating <= 2 && <Badge tone="red">nota baixa</Badge>}

@@ -51,7 +51,9 @@ function Row({ e }: { e: ActivityRow }) {
       <Avatar src={e.client_logo_url} name={e.client_name} size={24} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2">
-          <Link to={`/app/clientes/${e.client_id}`} className="font-medium hover:underline">{e.client_name}</Link>
+          {e.client_deleted_at
+            ? <span className="font-medium">{e.client_name} <span className="rounded-full bg-red-100 px-1.5 text-[10px] font-normal text-red-800">removido</span></span>
+            : <Link to={`/app/clientes/${e.client_id}`} className="font-medium hover:underline">{e.client_name}</Link>}
           <Link to={`/app/lotes/${e.batch_id}${e.creative_id ? `#arte-${e.creative_id}` : ''}`} className="text-neutral-500 hover:underline">{e.title ? `${e.title} · ` : ''}{monthLabel(e.month, e.year)}{art}</Link>
           <span className={`font-medium ${tone}`}>{EVENT_LABEL[e.kind] ?? e.kind}</span>
           {p.version && e.kind !== 'batch_submitted' && <span className="text-xs text-neutral-400">v{p.version}</span>}

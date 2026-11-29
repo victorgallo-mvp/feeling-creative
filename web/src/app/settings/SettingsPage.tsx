@@ -12,10 +12,11 @@ export function SettingsPage() {
   const qc = useQueryClient();
   const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<Record<string, string>>('/api/settings') });
   const [template, setTemplate] = useState('');
-  useEffect(() => { if (settings.data) setTemplate(settings.data.whatsapp_template); }, [settings.data]);
+  const [templateVideo, setTemplateVideo] = useState('');
+  useEffect(() => { if (settings.data) { setTemplate(settings.data.whatsapp_template); setTemplateVideo(settings.data.whatsapp_template_video ?? ''); } }, [settings.data]);
   const save = useMutation({
-    mutationFn: () => api.put('/api/settings', { whatsapp_template: template }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); toast('Template salvo'); },
+    mutationFn: () => api.put('/api/settings', { whatsapp_template: template, whatsapp_template_video: templateVideo }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['settings'] }); toast('Mensagens salvas'); },
     onError: toastError,
   });
 
@@ -39,6 +40,9 @@ export function SettingsPage() {
         <p className="text-sm text-neutral-500">Use os marcadores <code>{'{cliente}'}</code>, <code>{'{link}'}</code>, <code>{'{qtd_artes}'}</code> e <code>{'{lote}'}</code> (nome do lote + mês).</p>
         {settings.isLoading ? <Spinner /> : <Textarea value={template} onChange={(e) => setTemplate(e.target.value)} disabled={!isManager} className="min-h-32" />}
         <div className="rounded-lg bg-neutral-50 p-3 text-sm text-neutral-700 whitespace-pre-wrap">{preview}</div>
+        <h3 className="pt-2 text-sm font-semibold">Mensagem do vídeo para análise</h3>
+        <p className="text-sm text-neutral-500">Usada nos lotes de vídeo. Mesmos marcadores; <code>{'{qtd_artes}'}</code> vira a quantidade de vídeos.</p>
+        {!settings.isLoading && <Textarea value={templateVideo} onChange={(e) => setTemplateVideo(e.target.value)} disabled={!isManager} className="min-h-28" />}
         {isManager ? <Button onClick={() => save.mutate()} loading={save.isPending}>Salvar</Button> : <p className="text-xs text-neutral-500">Só gestores editam o template.</p>}
       </section>
 

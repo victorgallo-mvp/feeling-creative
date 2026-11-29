@@ -6,7 +6,7 @@ import type { PublicCreative } from '../api/types';
  */
 export function FeedGrid({ creatives, extra = [], onOpen }: { creatives: PublicCreative[]; extra?: { id: string; thumb_url: string; scheduled_date: string | null }[]; onOpen?: (c: PublicCreative) => void }) {
   const items = [
-    ...creatives.filter((c) => c.type !== 'story').map((c) => ({ key: `c${c.id}`, date: c.scheduled_date ?? '0000-00-00', thumb: c.assets[0]?.thumb_url ?? c.assets[0]?.url, video: c.assets[0]?.mime.startsWith('video'), carousel: c.assets.length > 1, status: c.status, c })),
+    ...creatives.filter((c) => c.type !== 'story' && c.type !== 'video_analise').map((c) => ({ key: `c${c.id}`, date: c.scheduled_date ?? '0000-00-00', thumb: c.assets[0]?.thumb_url ?? c.assets[0]?.url, video: c.assets[0]?.mime.startsWith('video'), carousel: c.assets.length > 1, status: c.status, c })),
     ...extra.map((e) => ({ key: e.id, date: e.scheduled_date ?? '0000-00-00', thumb: e.thumb_url, video: false, carousel: false, status: 'old' as const, c: null })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 

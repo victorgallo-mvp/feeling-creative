@@ -4,6 +4,7 @@ import type { PublicCreative } from '../api/types';
 import { Avatar } from '../components/ui';
 import { TYPE_LABEL } from '../lib/format';
 import { StoryCard } from './StoryCard';
+import { VideoReviewCard } from './VideoReviewCard';
 import { ArrowButton, CarouselIndicator } from '../components/CarouselArrows';
 
 function fmtLong(iso: string | null) {
@@ -17,6 +18,7 @@ export function PostCard({ c, client, compact }: { c: PublicCreative; client: { 
   const asset = c.assets[slide] ?? c.assets[0];
   const long = c.caption.length > 110;
   if (c.type === 'story') return <StoryCard c={c} client={client} />;
+  if (c.type === 'video_analise') return <VideoReviewCard c={c} compact={compact} />;
 
   return (
     <div className="flex h-full w-full select-none flex-col overflow-y-auto overflow-x-hidden rounded-2xl bg-white shadow-xl ring-1 ring-black/5 no-scrollbar">

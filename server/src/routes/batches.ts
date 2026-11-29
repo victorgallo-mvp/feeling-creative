@@ -14,7 +14,7 @@ export const batchesRouter = Router();
 batchesRouter.use(requireAuth);
 
 const LIST = `
-  SELECT b.*, c.name AS client_name, c.logo_key AS client_logo_key, c.instagram_handle, c.whatsapp, c.manager_id,
+  SELECT b.*, c.name AS client_name, c.logo_key AS client_logo_key, c.instagram_handle, c.whatsapp, c.manager_id, c.deleted_at AS client_deleted_at,
          d.name AS designer_name, m.name AS manager_name,
          (SELECT count(*)::int FROM creatives WHERE batch_id = b.id) AS total,
          (SELECT count(*)::int FROM creatives WHERE batch_id = b.id AND status IN ('approved','auto_approved')) AS approved,
@@ -24,6 +24,14 @@ const LIST = `
     JOIN clients c ON c.id = b.client_id
     LEFT JOIN users d ON d.id = c.designer_id
     LEFT JOIN users m ON m.id = c.manager_id`;
+
+/**
+ * Cliente removido some daqui para frente, mas os lotes dele continuam consultáveis até o mês em que
+ * foi removido (inclusive), marcados como "cliente removido".
+ */
+const VISIBLE = `(c.deleted_at IS NULL OR (b.year, b.month) <= (
+  extract(year FROM c.deleted_at AT TIME ZONE 'America/Sao_Paulo')::int,
+  extract(month FROM c.deleted_at AT TIME ZONE 'America/Sao_Paulo')::int))`;
 
 function decorate(b: any) {
   const stuckMs = config.stuckDays * 24 * 3600 * 1000;
@@ -36,7 +44,7 @@ batchesRouter.get('/', async (req, res) => {
     month: z.coerce.number().int().min(1).max(12).optional(), year: z.coerce.number().int().optional(), client_id: z.coerce.number().int().optional(),
     archived: z.enum(['1']).optional(), all: z.enum(['1']).optional(),
   }).parse(req.query);
-  const where: string[] = ['c.deleted_at IS NULL'];
+  const where: string[] = [VISIBLE];
   if (q.archived) where.push('b.archived_at IS NOT NULL');
   else if (!q.all) where.push('b.archived_at IS NULL');
   const params: any[] = [];
@@ -48,9 +56,9 @@ batchesRouter.get('/', async (req, res) => {
 });
 
 batchesRouter.post('/', async (req, res) => {
-  const b = z.object({ client_id: z.number().int(), month: z.number().int().min(1).max(12), year: z.number().int().min(2020), title: z.string().trim().max(80).optional().nullable() }).parse(req.body);
+  const b = z.object({ client_id: z.number().int(), month: z.number().int().min(1).max(12), year: z.number().int().min(2020), title: z.string().trim().max(80).optional().nullable(), kind: z.enum(['artes', 'video']).default('artes') }).parse(req.body);
   const row = await tx(async (db) => {
-    const r = await one(`INSERT INTO batches (client_id, month, year, title) VALUES ($1,$2,$3,$4) RETURNING *`, [b.client_id, b.month, b.year, b.title || null], db);
+    const r = await one(`INSERT INTO batches (client_id, month, year, title, kind) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [b.client_id, b.month, b.year, b.title || null, b.kind], db);
     await logEvent({ batch_id: r!.id, kind: 'batch_created', actor_id: req.user!.id }, db);
     return r;
   });
@@ -64,7 +72,7 @@ batchesRouter.get('/:id', async (req, res) => {
   const events = await query(
     `SELECT e.*, u.name AS actor_name FROM events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.batch_id = $1 ORDER BY e.created_at DESC, e.id DESC`, [b.id],
   );
-  const msg = b.link_token ? await buildMessage({ clientName: b.client_name, token: b.link_token, count: creatives.length, batchLabel: batchLabel(b) }) : null;
+  const msg = b.link_token ? await buildMessage({ clientName: b.client_name, token: b.link_token, count: creatives.length, batchLabel: batchLabel(b), kind: b.kind }) : null;
   res.json({ ...decorate(b), creatives, events, link: msg?.link ?? null, message: msg?.text ?? null, wa_url: msg ? waUrl(b.whatsapp, msg.text) : null });
 });
 
@@ -86,7 +94,8 @@ batchesRouter.post('/:id/link', async (req, res) => {
   const { rotate } = z.object({ rotate: z.boolean().optional() }).parse(req.body ?? {});
   const b = await one(`${LIST} WHERE b.id = $1`, [req.params.id]);
   if (!b) throw notFound('Lote não encontrado');
-  if (b.total === 0) throw badRequest('Suba ao menos uma arte antes de gerar o link');
+  if (b.client_deleted_at) throw badRequest('Cliente removido: o lote está só para consulta.');
+  if (b.total === 0) throw badRequest(b.kind === 'video' ? 'Suba o vídeo antes de gerar o link' : 'Suba ao menos uma arte antes de gerar o link');
   const token = !b.link_token || rotate ? crypto.randomBytes(24).toString('base64url') : b.link_token;
   await tx(async (db) => {
     await query(
@@ -98,7 +107,7 @@ batchesRouter.post('/:id/link', async (req, res) => {
     );
     await logEvent({ batch_id: b.id, kind: 'link_sent', payload: { rotated: token !== b.link_token, creatives: b.total }, actor_id: req.user!.id }, db);
   });
-  const msg = await buildMessage({ clientName: b.client_name, token, count: b.total, batchLabel: batchLabel(b) });
+  const msg = await buildMessage({ clientName: b.client_name, token, count: b.total, batchLabel: batchLabel(b), kind: b.kind });
   res.json({ link: msg.link, message: msg.text, wa_url: waUrl(b.whatsapp, msg.text), token });
 });
 

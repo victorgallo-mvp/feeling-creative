@@ -5,7 +5,7 @@ import { monthLabel } from '../../lib/format';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import type { Client, User } from '../../api/types';
-import { Avatar, Badge, Button, Empty, Field, Input, Modal, PageTitle, Select, Spinner, Stars } from '../../components/ui';
+import { Avatar, Badge, Button, Empty, Field, Input, Modal, PageTitle, Select, Spinner, Stars, Textarea } from '../../components/ui';
 import { toast, toastError } from '../../components/toastStore';
 
 export function ClientsPage() {
@@ -29,7 +29,7 @@ export function ClientsPage() {
         <div className="overflow-hidden rounded-xl bg-white ring-1 ring-neutral-200">
           <table className="w-full text-sm">
             <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500">
-              <tr><th className="px-4 py-2">Cliente</th><th className="px-4 py-2">Link de aprovação</th><th className="px-4 py-2">WhatsApp</th><th className="px-4 py-2">Responsável</th><th className="px-4 py-2">Avaliação</th><th className="px-4 py-2">Auto-aprovação</th><th /></tr>
+              <tr><th className="px-4 py-2">Cliente</th><th className="px-4 py-2">Link de aprovação</th><th className="px-4 py-2">WhatsApp</th><th className="px-4 py-2">Responsável</th><th className="px-4 py-2">Escopo</th><th className="px-4 py-2">Avaliação</th><th className="px-4 py-2">Auto-aprovação</th><th /></tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
               {clients.data.map((c) => (
@@ -44,12 +44,13 @@ export function ClientsPage() {
                     ) : <span className="text-xs text-neutral-400">nenhum link gerado</span>}
                   </td>
                   <td className="px-4 py-2 text-neutral-600">{c.whatsapp ?? '—'}</td>
-                  <td className="px-4 py-2 text-neutral-600">{c.manager_name ?? <span className="text-neutral-400">sem responsável</span>}</td>
+                  <td className="px-4 py-2 text-neutral-600">{c.manager_name ?? <span className="text-neutral-400">sem responsável</span>}{c.traffic_manager_name && <div className="text-xs text-neutral-400">tráfego: {c.traffic_manager_name}</div>}</td>
+                  <td className="px-4 py-2 text-xs text-neutral-600" title={c.notes ?? ''}>{scopeLabel(c) || <span className="text-neutral-400">—</span>}{c.notes && <span className="ml-1 text-neutral-400" aria-label="tem observações">✎</span>}</td>
                   <td className="px-4 py-2">{c.feedback_avg != null ? <Link to="/app/feedbacks" className="flex items-center gap-1.5" title={c.last_feedback?.comment ?? ''}><span className={`font-semibold ${c.feedback_avg <= 2.5 ? 'text-red-600' : ''}`}>{c.feedback_avg.toFixed(1)}</span><Stars value={Math.round(c.feedback_avg)} size={13} /><span className="text-xs text-neutral-400">({c.feedback_count})</span></Link> : <span className="text-xs text-neutral-400">sem avaliação</span>}</td>
                   <td className="px-4 py-2">{c.auto_approve_enabled ? <Badge tone="amber">Ligada · {c.auto_approve_days}d</Badge> : <Badge>Desligada</Badge>}</td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">
                     <Button variant="ghost" onClick={() => setEditing(c)}>Editar</Button>
-                    <Button variant="ghost" className="text-red-600" onClick={() => confirm(`Remover ${c.name}?`) && del.mutate(c.id)}>Remover</Button>
+                    <Button variant="ghost" className="text-red-600" onClick={() => confirm(`Remover ${c.name}?\n\nEle some das telas daqui para frente e os links param de funcionar. Os lotes até este mês continuam consultáveis no Kanban e no Histórico.`) && del.mutate(c.id)}>Remover</Button>
                   </td>
                 </tr>
               ))}
@@ -62,7 +63,20 @@ export function ClientsPage() {
   );
 }
 
-const empty = { name: '', instagram_handle: '', whatsapp: '', designer_id: '' as number | '', manager_id: '' as number | '', auto_approve_enabled: false, auto_approve_days: 7 };
+const empty = { name: '', instagram_handle: '', whatsapp: '', designer_id: '' as number | '', manager_id: '' as number | '', auto_approve_enabled: false, auto_approve_days: 7,
+  traffic_manager_id: '' as number | '', has_stories: false, qty_avulsas: 0, qty_feed: 0, qty_videos: 0, notes: '' };
+
+/** Resumo do escopo contratado, ex.: "8 feed · 2 avulsas · 1 vídeo · stories". */
+export function scopeLabel(c: Pick<Client, 'has_stories' | 'qty_avulsas' | 'qty_feed' | 'qty_videos'>) {
+  return [
+    c.qty_feed > 0 && `${c.qty_feed} feed`,
+    c.qty_avulsas > 0 && `${c.qty_avulsas} avulsa${c.qty_avulsas > 1 ? 's' : ''}`,
+    c.qty_videos > 0 && `${c.qty_videos} vídeo${c.qty_videos > 1 ? 's' : ''}`,
+    c.has_stories && 'stories',
+  ].filter(Boolean).join(' · ');
+}
+
+const qty = (v: string) => Math.max(0, Math.min(999, Math.floor(Number(v) || 0)));
 
 function ClientModal({ client, onClose }: { client: Client | 'new' | null; onClose: () => void }) {
   const qc = useQueryClient();
@@ -70,14 +84,15 @@ function ClientModal({ client, onClose }: { client: Client | 'new' | null; onClo
   const [f, setF] = useState(empty);
   const [logo, setLogo] = useState<File | null>(null);
   useEffect(() => {
-    if (client && client !== 'new') setF({ name: client.name, instagram_handle: client.instagram_handle ?? '', whatsapp: client.whatsapp ?? '', designer_id: client.designer_id ?? '', manager_id: client.manager_id ?? '', auto_approve_enabled: client.auto_approve_enabled, auto_approve_days: client.auto_approve_days });
+    if (client && client !== 'new') setF({ name: client.name, instagram_handle: client.instagram_handle ?? '', whatsapp: client.whatsapp ?? '', designer_id: client.designer_id ?? '', manager_id: client.manager_id ?? '', auto_approve_enabled: client.auto_approve_enabled, auto_approve_days: client.auto_approve_days,
+      traffic_manager_id: client.traffic_manager_id ?? '', has_stories: client.has_stories, qty_avulsas: client.qty_avulsas, qty_feed: client.qty_feed, qty_videos: client.qty_videos, notes: client.notes ?? '' });
     else setF(empty);
     setLogo(null);
   }, [client]);
 
   const save = useMutation({
     mutationFn: async () => {
-      const body = { ...f, designer_id: f.designer_id || null, manager_id: f.manager_id || null };
+      const body = { ...f, designer_id: f.designer_id || null, manager_id: f.manager_id || null, traffic_manager_id: f.traffic_manager_id || null, notes: f.notes.trim() || null };
       const saved = client === 'new' ? await api.post<Client>('/api/clients', body) : await api.put<Client>(`/api/clients/${(client as Client).id}`, body);
       if (logo) {
         const fd = new FormData(); fd.append('logo', logo);
@@ -96,14 +111,27 @@ function ClientModal({ client, onClose }: { client: Client | 'new' | null; onClo
   const set = (k: keyof typeof f, v: any) => setF((s) => ({ ...s, [k]: v }));
 
   return (
-    <Modal open={!!client} onClose={onClose} title={client === 'new' ? 'Novo cliente' : 'Editar cliente'}>
+    <Modal open={!!client} onClose={onClose} title={client === 'new' ? 'Novo cliente' : 'Editar cliente'} wide>
       <div className="space-y-3">
         <Field label="Nome"><Input value={f.name} onChange={(e) => set('name', e.target.value)} autoFocus /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="@ do Instagram"><Input value={f.instagram_handle} onChange={(e) => set('instagram_handle', e.target.value)} placeholder="sportfitness" /></Field>
           <Field label="WhatsApp" hint="DDD + número; o +55 é adicionado"><Input value={f.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} placeholder="31 99999-9999" /></Field>
         </div>
-        <Field label="Gestor responsável" hint="Pessoas cadastradas em Configurações › Equipe"><Select value={f.manager_id} onChange={(e) => set('manager_id', e.target.value ? Number(e.target.value) : '')}><option value="">Sem responsável</option>{users.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Gestor responsável" hint="Pessoas cadastradas em Configurações › Equipe"><Select value={f.manager_id} onChange={(e) => set('manager_id', e.target.value ? Number(e.target.value) : '')}><option value="">Sem responsável</option>{users.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select></Field>
+          <Field label="Gestor de tráfego" hint="Opcional"><Select value={f.traffic_manager_id} onChange={(e) => set('traffic_manager_id', e.target.value ? Number(e.target.value) : '')}><option value="">—</option>{users.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select></Field>
+        </div>
+        <div className="rounded-lg bg-neutral-50 p-3">
+          <div className="mb-2 text-sm font-medium">Escopo contratado</div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Field label="Artes estáticas feed"><Input type="number" min={0} max={999} value={f.qty_feed} onChange={(e) => set('qty_feed', qty(e.target.value))} /></Field>
+            <Field label="Artes avulsas"><Input type="number" min={0} max={999} value={f.qty_avulsas} onChange={(e) => set('qty_avulsas', qty(e.target.value))} /></Field>
+            <Field label="Vídeos"><Input type="number" min={0} max={999} value={f.qty_videos} onChange={(e) => set('qty_videos', qty(e.target.value))} /></Field>
+            <Field label="Stories"><Select value={f.has_stories ? 'sim' : 'nao'} onChange={(e) => set('has_stories', e.target.value === 'sim')}><option value="nao">Não</option><option value="sim">Sim</option></Select></Field>
+          </div>
+          <div className="mt-3"><Field label="Observações"><Textarea value={f.notes} maxLength={4000} onChange={(e) => set('notes', e.target.value)} placeholder="Combinados, preferências, restrições…" className="min-h-20" /></Field></div>
+        </div>
         <Field label="Logo" hint="JPG, PNG ou WebP"><Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} /></Field>
         <div className="rounded-lg bg-neutral-50 p-3">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.auto_approve_enabled} onChange={(e) => set('auto_approve_enabled', e.target.checked)} /> Auto-aprovação por prazo</label>

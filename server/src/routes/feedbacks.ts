@@ -7,6 +7,7 @@ import { storage } from '../services/storage/index.js';
 /**
  * Feedbacks dos clientes (nota 1–5 + frase dados ao enviar a aprovação).
  * Vivem em `batches.feedback_*`; aqui só há leitura, filtros, agregados e "marcar como visto".
+ * Feedback de cliente removido continua na lista (é histórico), mas não conta como "novo" no menu.
  */
 export const feedbacksRouter = Router();
 feedbacksRouter.use(requireAuth);
@@ -14,14 +15,14 @@ feedbacksRouter.use(requireAuth);
 const SELECT = `
   SELECT b.id AS batch_id, b.client_id, b.month, b.year, b.title,
          b.feedback_rating AS rating, b.feedback_comment AS comment, b.feedback_at AS at, b.feedback_read_at AS read_at,
-         c.name AS client_name, c.logo_key, c.instagram_handle,
+         c.name AS client_name, c.logo_key, c.instagram_handle, c.deleted_at AS client_deleted_at,
          d.name AS designer_name, m.name AS manager_name,
          (SELECT count(*)::int FROM creatives WHERE batch_id = b.id) AS total
     FROM batches b
     JOIN clients c ON c.id = b.client_id
     LEFT JOIN users d ON d.id = c.designer_id
     LEFT JOIN users m ON m.id = c.manager_id
-   WHERE b.feedback_rating IS NOT NULL AND c.deleted_at IS NULL`;
+   WHERE b.feedback_rating IS NOT NULL`;
 
 feedbacksRouter.get('/', async (req, res) => {
   const q = z.object({
@@ -53,7 +54,7 @@ feedbacksRouter.get('/', async (req, res) => {
               '4', count(*) FILTER (WHERE b.feedback_rating = 4),
               '5', count(*) FILTER (WHERE b.feedback_rating = 5)) AS dist
        FROM batches b JOIN clients c ON c.id = b.client_id
-      WHERE b.feedback_rating IS NOT NULL AND c.deleted_at IS NULL${extra}`, params);
+      WHERE b.feedback_rating IS NOT NULL${extra}`, params);
   res.json({
     summary: s,
     items: rows.map((r) => ({ ...r, client_logo_url: r.logo_key ? storage.url(r.logo_key) : null, logo_key: undefined })),

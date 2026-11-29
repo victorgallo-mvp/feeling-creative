@@ -44,6 +44,7 @@ export function NotificationsPage() {
                   {n.creative_status === 'pending' && <Badge tone="blue">nova versão enviada</Badge>}
                 </div>
                 <div className="mt-1 text-sm"><span className="font-medium">Motivo:</span> {n.payload.reason_category ? REASON_LABEL[n.payload.reason_category] : '—'}</div>
+                {(n.payload.notes ?? 0) > 0 && <div className="mt-1 text-sm"><span className="font-medium">Marcações no vídeo:</span> {n.payload.notes} (abra o lote para ver cada ponto)</div>}
                 {n.payload.comment && <div className="mt-1 rounded-md bg-neutral-50 px-2 py-1 text-sm text-neutral-700">“{n.payload.comment}”</div>}
                 <div className="mt-2 flex items-center gap-3 text-xs text-neutral-500">
                   <span>{fmtDate(n.created_at, true)}</span>

@@ -51,7 +51,8 @@ activityRouter.get('/', async (req, res) => {
     source: z.enum(['client', 'team']).optional(),
     limit: z.coerce.number().int().min(1).max(500).default(200),
   }).parse(req.query);
-  const where: string[] = ['c.deleted_at IS NULL'];
+  // Histórico é consulta: eventos de cliente removido continuam aparecendo (marcados).
+  const where: string[] = ['TRUE'];
   const params: any[] = [];
   if (q.client_id) { params.push(q.client_id); where.push(`b.client_id = $${params.length}`); }
   if (q.batch_id) { params.push(q.batch_id); where.push(`e.batch_id = $${params.length}`); }
@@ -61,7 +62,7 @@ activityRouter.get('/', async (req, res) => {
   params.push(q.limit);
   const rows = await query(`
     SELECT e.id, e.kind, e.payload, e.created_at, e.creative_id, e.batch_id,
-           b.month, b.year, b.title, c.id AS client_id, c.name AS client_name, c.logo_key,
+           b.month, b.year, b.title, c.id AS client_id, c.name AS client_name, c.logo_key, c.deleted_at AS client_deleted_at,
            cr.sort_order AS creative_index, cr.type AS creative_type, u.name AS actor_name
       FROM events e
       JOIN batches b ON b.id = e.batch_id

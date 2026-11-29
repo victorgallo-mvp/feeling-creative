@@ -1,8 +1,8 @@
 import { useState, type DragEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
-import type { BatchSummary, Client, KanbanStatus, User } from '../../api/types';
+import type { BatchKind, BatchSummary, Client, KanbanStatus, User } from '../../api/types';
 import { Avatar, Badge, Button, Field, Input, Modal, PageTitle, Select, Spinner, Stars } from '../../components/ui';
 import { KANBAN_LABEL, MONTHS, daysAgo } from '../../lib/format';
 import { toast, toastError } from '../../components/toastStore';
@@ -13,21 +13,27 @@ import { BatchActions } from '../batches/BatchActions';
 const COLUMNS: KanbanStatus[] = ['briefing', 'em_producao', 'enviado_aprovacao', 'aprovado', 'programado'];
 const MANUAL: KanbanStatus[] = ['briefing', 'em_producao', 'programado'];
 const MANAGER_FILTER_KEY = 'feeling_kanban_manager';
+const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export function KanbanPage() {
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<BatchKind | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [search, setSearch] = useState('');
   // Filtro por gestor responsável: '' = todos, 'none' = clientes sem responsável. A escolha fica lembrada neste navegador.
   const [manager, setManagerState] = useState<string>(() => { try { return localStorage.getItem(MANAGER_FILTER_KEY) ?? ''; } catch { return ''; } });
   const setManager = (v: string) => { setManagerState(v); try { if (v) localStorage.setItem(MANAGER_FILTER_KEY, v); else localStorage.removeItem(MANAGER_FILTER_KEY); } catch { /* sem storage: só não lembra */ } };
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<User[]>('/api/users') });
   const byManager = (b: BatchSummary) => !manager || (manager === 'none' ? b.manager_id == null : String(b.manager_id) === manager);
+  // Busca única: cliente, nome do lote ou responsável, sem diferenciar acentos nem maiúsculas.
+  const term = norm(search.trim());
+  const bySearch = (b: BatchSummary) => !term || norm(`${b.client_name} ${b.title ?? ''} ${b.manager_name ?? ''} ${b.instagram_handle ?? ''}`).includes(term);
   const qc = useQueryClient();
   const batches = useQuery({ queryKey: ['batches', month, year, showArchived], queryFn: () => api.get<BatchSummary[]>(`/api/batches?month=${month}&year=${year}${showArchived ? '&archived=1' : ''}`) });
   const archivedCount = useQuery({ queryKey: ['batches', 'archived-count', month, year], queryFn: () => api.get<BatchSummary[]>(`/api/batches?month=${month}&year=${year}&archived=1`), select: (d) => d.length });
+  const shown = (batches.data ?? []).filter((b) => byManager(b) && bySearch(b));
 
   const move = useMutation({
     mutationFn: ({ id, status }: { id: number; status: KanbanStatus }) => api.patch(`/api/batches/${id}/kanban`, { kanban_status: status }),
@@ -63,14 +69,19 @@ export function KanbanPage() {
           {showArchived ? '← Voltar ao Kanban' : `Arquivados${archivedCount.data ? ` (${archivedCount.data})` : ''}`}
         </button>
         <div className="flex-1" />
-        <Button onClick={() => setCreating(true)}>+ Novo lote</Button>
+        <Button variant="secondary" onClick={() => setCreating('video')} title="Lote só de vídeo: sem legenda nem feed; o cliente marca os pontos de ajuste">+ Vídeo para análise</Button>
+        <Button onClick={() => setCreating('artes')}>+ Novo lote</Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por cliente, lote ou responsável…" className="w-full max-w-md" />
+        {(term || manager) && <span className="text-xs text-neutral-500">{shown.length} de {batches.data?.length ?? 0} lote{(batches.data?.length ?? 0) === 1 ? '' : 's'}{term && <> · <button className="underline" onClick={() => setSearch('')}>limpar busca</button></>}</span>}
       </div>
       {showArchived && <p className="text-sm text-neutral-500">Lotes arquivados deste mês: fora do Kanban, mas com artes, respostas, feedback e histórico guardados. Restaure pelo menu ⋯ do card.</p>}
 
       {batches.isLoading ? <Spinner /> : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
           {COLUMNS.map((col) => {
-            const items = (batches.data ?? []).filter((b) => b.kanban_status === col && byManager(b));
+            const items = shown.filter((b) => b.kanban_status === col);
             return (
               <div key={col} onDragOver={(e) => MANUAL.includes(col) && e.preventDefault()} onDrop={(e) => onDrop(e, col)}
                 className={`min-h-40 rounded-xl p-2 ${MANUAL.includes(col) ? 'bg-neutral-100' : 'bg-neutral-100/60 ring-1 ring-inset ring-dashed ring-neutral-300'}`}>
@@ -87,7 +98,7 @@ export function KanbanPage() {
           })}
         </div>
       )}
-      <NewBatchModal open={creating} onClose={() => setCreating(false)} month={month} year={year} />
+      <NewBatchModal open={!!creating} kind={creating ?? 'artes'} onClose={() => setCreating(null)} month={month} year={year} />
     </div>
   );
 }
@@ -102,12 +113,18 @@ function Card({ b, draggable }: { b: BatchSummary; draggable: boolean }) {
       <div className="flex items-center gap-2">
         <Avatar src={b.client_logo_url} name={b.client_name} size={28} />
         <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">{b.client_name}</div>{b.title && <div className="truncate text-[11px] text-neutral-500">{b.title}</div>}</div>
-        {b.archived_at && <Badge>arquivado</Badge>}
         <BatchActions b={b} />
       </div>
+      {(b.kind === 'video' || b.client_deleted_at || b.archived_at) && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {b.kind === 'video' && <Badge tone="blue">vídeo para análise</Badge>}
+          {b.client_deleted_at && <Badge tone="red">cliente removido</Badge>}
+          {b.archived_at && <Badge>arquivado</Badge>}
+        </div>
+      )}
       <div className="mt-2 flex items-center gap-2 text-xs text-neutral-600">
-        <span>{b.approved}/{b.total} aprovadas</span>
-        {b.rejected > 0 && <Badge tone="red">{b.rejected} recusada{b.rejected > 1 && 's'}</Badge>}
+        <span>{b.approved}/{b.total} {b.kind === 'video' ? 'aprovados' : 'aprovadas'}</span>
+        {b.rejected > 0 && <Badge tone="red">{b.rejected} {b.kind === 'video' ? 'com ajustes' : `recusada${b.rejected > 1 ? 's' : ''}`}</Badge>}
       </div>
       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-100">
         <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${pct}%` }} />
@@ -117,25 +134,28 @@ function Card({ b, draggable }: { b: BatchSummary; draggable: boolean }) {
         {b.stuck ? <span className="font-semibold text-red-600">⚠ {days}d parado</span> : <span>{days}d</span>}
       </div>
       {b.feedback_rating && <div className="mt-2 flex items-center gap-1.5 text-[11px] text-neutral-500" title={b.feedback_comment ?? ''}><Stars value={b.feedback_rating} size={12} /><span className="truncate">{b.feedback_comment}</span></div>}
-      {b.link && <div className="mt-2"><LinkActions link={b.link} size="sm" /></div>}
+      {b.link && !b.client_deleted_at && <div className="mt-2"><LinkActions link={b.link} size="sm" /></div>}
     </Link>
   );
 }
 
-export function NewBatchModal({ open, onClose, month, year, clientId: fixedClient }: { open: boolean; onClose: () => void; month: number; year: number; clientId?: number }) {
+export function NewBatchModal({ open, onClose, month, year, clientId: fixedClient, kind = 'artes' }: { open: boolean; onClose: () => void; month: number; year: number; clientId?: number; kind?: BatchKind }) {
   const qc = useQueryClient();
+  const nav = useNavigate();
+  const video = kind === 'video';
   const clients = useQuery({ queryKey: ['clients'], queryFn: () => api.get<Client[]>('/api/clients'), enabled: open && !fixedClient });
   const [clientId, setClientId] = useState<number | ''>(fixedClient ?? '');
   const [m, setM] = useState(month);
   const [y, setY] = useState(year);
   const [title, setTitle] = useState('');
   const create = useMutation({
-    mutationFn: () => api.post<{ id: number }>('/api/batches', { client_id: clientId, month: m, year: y, title: title.trim() || null }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['batches'] }); toast('Lote criado'); setTitle(''); onClose(); },
+    mutationFn: () => api.post<{ id: number }>('/api/batches', { client_id: clientId, month: m, year: y, title: title.trim() || null, kind }),
+    // vídeo: já abre o lote para subir o arquivo, que é o passo seguinte
+    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['batches'] }); toast(video ? 'Lote de vídeo criado: agora suba o vídeo' : 'Lote criado'); setTitle(''); onClose(); if (video) nav(`/app/lotes/${r.id}`); },
     onError: toastError,
   });
   return (
-    <Modal open={open} onClose={onClose} title="Novo lote">
+    <Modal open={open} onClose={onClose} title={video ? 'Novo vídeo para análise' : 'Novo lote'}>
       <div className="space-y-3">
         {!fixedClient && (
           <Field label="Cliente">
@@ -149,10 +169,12 @@ export function NewBatchModal({ open, onClose, month, year, clientId: fixedClien
           <Field label="Mês"><Select value={m} onChange={(e) => setM(Number(e.target.value))}>{MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</Select></Field>
           <Field label="Ano"><Select value={y} onChange={(e) => setY(Number(e.target.value))}>{[y - 1, y, y + 1].map((v) => <option key={v} value={v}>{v}</option>)}</Select></Field>
         </div>
-        <Field label="Nome do lote (opcional)" hint="Use quando houver mais de um lote no mês, ex.: Lote 2, Black Friday"><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Conteúdo mensal" /></Field>
+        {video
+          ? <Field label="Nome do vídeo (opcional)" hint="Aparece para o cliente no topo do link, ex.: Institucional, Reels de lançamento"><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Vídeo institucional" /></Field>
+          : <Field label="Nome do lote (opcional)" hint="Use quando houver mais de um lote no mês, ex.: Lote 2, Black Friday"><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Conteúdo mensal" /></Field>}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button onClick={() => create.mutate()} disabled={!clientId} loading={create.isPending}>Criar lote</Button>
+          <Button onClick={() => create.mutate()} disabled={!clientId} loading={create.isPending}>{video ? 'Criar e subir o vídeo' : 'Criar lote'}</Button>
         </div>
       </div>
     </Modal>

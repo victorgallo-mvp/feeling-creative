@@ -9,6 +9,16 @@ export interface CreativeRow {
   versions_count: number;
 }
 
+export interface NoteRow { id: number; creative_id: number; version: number; time_seconds: number; text: string; created_at: string }
+
+/** Marcações de vídeo (tempo + texto) das artes informadas, de todas as versões. */
+export async function notesOf(creativeIds: number[], db: Queryable = pool) {
+  if (!creativeIds.length) return [] as NoteRow[];
+  return query<NoteRow>(
+    `SELECT id, creative_id, version, time_seconds::float AS time_seconds, text, created_at
+       FROM creative_notes WHERE creative_id = ANY($1::int[]) ORDER BY time_seconds, id`, [creativeIds], db);
+}
+
 /** Artes de um lote com os assets da versão vigente e a decisão dessa versão. */
 export async function creativesOfBatch(batchId: number, db: Queryable = pool) {
   const rows = await query<CreativeRow>(
@@ -28,5 +38,11 @@ export async function creativesOfBatch(batchId: number, db: Queryable = pool) {
        FROM creative_assets WHERE version_id = ANY($1::int[]) ORDER BY sort_order, id`,
     [rows.map((r) => r.version_id)], db,
   );
-  return rows.map((r) => ({ ...r, assets: assets.filter((a) => a.version_id === r.version_id).map(assetUrls) }));
+  const notes = await notesOf(rows.filter((r) => r.type === 'video_analise').map((r) => r.id), db);
+  return rows.map((r) => ({
+    ...r,
+    assets: assets.filter((a) => a.version_id === r.version_id).map(assetUrls),
+    // só as marcações da versão vigente; as de versões anteriores ficam no histórico da arte
+    notes: notes.filter((n) => n.creative_id === r.id && n.version === r.current_version).map(({ id, time_seconds, text, created_at }) => ({ id, time_seconds, text, created_at })),
+  }));
 }

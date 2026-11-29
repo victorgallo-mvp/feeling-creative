@@ -32,6 +32,8 @@ export function SwipeStack({ items, client, onDecide }: {
   const [area, setArea] = useState({ top: 0, height: 500 });
   const top = items[0];
   const next = items[1];
+  // Vídeo para análise não é arrastável (o gesto atrapalharia o player e a digitação): decide pelos botões.
+  const review = top?.type === 'video_analise';
 
   useEffect(() => {
     const el = areaRef.current;
@@ -80,18 +82,18 @@ export function SwipeStack({ items, client, onDecide }: {
           <TopCard
             key={`${top.id}-${top.version}`}
             c={top} client={client} width={width} exit={exit}
-            dragEnabled={!rejecting && !busy}
+            dragEnabled={!rejecting && !busy && !review}
             onApprove={() => finish('approved')}
             onReject={() => setRejecting(true)}
           />
         </AnimatePresence>
       </motion.div>
 
-      <RejectSheet open={rejecting} busy={busy} onMinimized={setSheetMin} onHeight={setSheetH} onCancel={() => setRejecting(false)} onConfirm={(r, c) => finish('rejected', r, c)} />
+      <RejectSheet open={rejecting} busy={busy} video={review ? { notes: top.notes?.length ?? 0 } : undefined} onMinimized={setSheetMin} onHeight={setSheetH} onCancel={() => setRejecting(false)} onConfirm={(r, c) => finish('rejected', r, c)} />
 
       <div className={`mt-3 flex items-center justify-center gap-8 pb-[env(safe-area-inset-bottom)] ${rejecting ? 'invisible' : ''}`}>
         <button aria-label="Recusar" onClick={() => setRejecting(true)} disabled={busy} className="flex h-16 w-16 items-center justify-center rounded-full bg-neutral-900 text-3xl text-red-400 shadow-lg ring-1 ring-white/15 transition active:scale-90 disabled:opacity-50">✕</button>
-        <div className="text-center text-[11px] leading-tight text-neutral-500">arraste<br />← recusar · aprovar →</div>
+        <div className="text-center text-[11px] leading-tight text-neutral-500">{review ? <>pedir ajustes<br />ou aprovar</> : <>arraste<br />← recusar · aprovar →</>}</div>
         <button aria-label="Aprovar" onClick={() => finish('approved')} disabled={busy} className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-500 text-3xl text-black shadow-lg shadow-brand-500/30 transition active:scale-90 disabled:opacity-50">✓</button>
       </div>
 
