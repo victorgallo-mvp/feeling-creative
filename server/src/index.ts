@@ -16,6 +16,7 @@ import { settingsRouter } from './routes/settings.js';
 import { feedbacksRouter } from './routes/feedbacks.js';
 import { alertsRouter, activityRouter } from './routes/activity.js';
 import { publicRouter } from './routes/public.js';
+import { dashboardRouter } from './routes/dashboard.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -40,6 +41,7 @@ app.use('/api/settings', settingsRouter);
 app.use('/api/feedbacks', feedbacksRouter);
 app.use('/api/alerts', alertsRouter);
 app.use('/api/activity', activityRouter);
+app.use('/api/dashboard', dashboardRouter);
 
 
 app.use((_req, res) => res.status(404).json({ error: 'Rota não encontrada' }));

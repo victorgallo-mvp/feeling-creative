@@ -81,9 +81,13 @@ Segue o Manual de Marca Feeling 2026: verde `#04D81A` só nos pontos de atençã
 5. Recusas aparecem em **Recusas** no painel. O designer sobe a v2 na arte; ela volta a pendente e o mesmo link passa a mostrar só o que está pendente.
 6. Quando 100% das artes vigentes estão aprovadas, o lote vai sozinho para **Aprovado**; o gestor move para **Programado** manualmente.
 
+### Dash
+
+Página **Dash** (`/app/dash`, `GET /api/dashboard?month&year`): contratado x entregue por cliente no mês do lote, com filtros por responsável, gestor de tráfego e situação. "Entregue" = arte aprovada (pelo cliente ou por prazo). Feed = estáticas + carrosséis; vídeos = vídeo + vídeo para análise; stories contam como entregues com ao menos um aprovado; artes avulsas mostram só o contratado, porque a arte não tem marcação de avulsa. Lotes arquivados ficam de fora e cliente removido aparece até o mês da remoção. Depende do escopo preenchido no cadastro do cliente.
+
 ### Kanban
 
-`Briefing`, `Em produção` e `Programado` são manuais (arrastar). `Enviado para aprovação` e `Aprovado` são automáticos. Se um lote aprovado ou programado volta a ter arte pendente (nova versão, arte nova ou legenda editada), ele retorna sozinho para `Enviado para aprovação`. Cartão em aprovação há mais de `KANBAN_STUCK_DAYS` (3) dias fica marcado em vermelho.
+O lote nasce em `Em produção`. `Em produção` e `Programado` são manuais (arrastar). `Enviado para aprovação` e `Aprovado` são automáticos. Se um lote aprovado ou programado volta a ter arte pendente (nova versão, arte nova ou legenda editada), ele retorna sozinho para `Enviado para aprovação`. Cartão em aprovação há mais de `KANBAN_STUCK_DAYS` (3) dias fica marcado em vermelho.
 
 Pode haver mais de um lote por cliente no mesmo mês; o lote tem um nome opcional (ex.: "Black Friday") que aparece no Kanban, no link do cliente e no placeholder `{lote}` da mensagem.
 

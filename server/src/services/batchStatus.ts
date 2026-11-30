@@ -2,7 +2,7 @@ import { one, query, type Queryable, pool } from '../db.js';
 
 /**
  * Regras do Kanban:
- * - briefing / em_producao: manuais (drag & drop), enquanto o link não foi gerado.
+ * - em_producao: onde o lote nasce e fica enquanto o link não foi gerado.
  * - enviado_aprovacao: automático ao gerar o link, ou quando volta a existir arte pendente
  *   (nova versão ou arte nova) num lote já aprovado/programado.
  * - aprovado: automático quando 100% das artes vigentes estão aprovadas (cliente ou auto).

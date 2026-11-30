@@ -90,3 +90,13 @@ export interface PublicBatch {
   batch: { id: number; month: number; year: number; title: string | null; kind: BatchKind; submitted_at: string | null; feedback: { rating: number; comment: string | null; at: string } | null };
   creatives: PublicCreative[];
 }
+
+/** Linha do Dash: escopo contratado do cliente e o que foi enviado/aprovado no mês. */
+type DashGroup<K extends string> = { [P in `${K}_${'total' | 'approved' | 'auto' | 'pending' | 'rejected'}`]: number };
+export interface DashClient extends DashGroup<'feed'>, DashGroup<'videos'>, DashGroup<'stories'> {
+  id: number; name: string; logo_url: string | null; instagram_handle: string | null; deleted_at: string | null;
+  manager_id: number | null; manager_name: string | null; traffic_manager_id: number | null; traffic_manager_name: string | null;
+  qty_feed: number; qty_avulsas: number; qty_videos: number; has_stories: boolean; notes: string | null;
+  batches: number; batches_sent: number; batches_submitted: number; rating: number | null; rejections: number;
+}
+export interface DashData { month: number; year: number; clients: DashClient[] }

@@ -77,7 +77,7 @@ batchesRouter.get('/:id', async (req, res) => {
 });
 
 batchesRouter.patch('/:id/kanban', async (req, res) => {
-  const { kanban_status } = z.object({ kanban_status: z.enum(['briefing', 'em_producao', 'programado']) }).parse(req.body);
+  const { kanban_status } = z.object({ kanban_status: z.enum(['em_producao', 'programado']) }).parse(req.body);
   const cur = await one(`SELECT * FROM batches WHERE id = $1`, [req.params.id]);
   if (!cur) throw notFound('Lote não encontrado');
   if (kanban_status === 'programado' && cur.kanban_status !== 'aprovado') throw badRequest('Só é possível programar um lote 100% aprovado');

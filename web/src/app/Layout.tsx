@@ -6,6 +6,7 @@ import { Logo, Spinner } from '../components/ui';
 
 const links = [
   { to: '/app', label: 'Kanban', end: true },
+  { to: '/app/dash', label: 'Dash' },
   { to: '/app/clientes', label: 'Clientes' },
   { to: '/app/notificacoes', label: 'Recusas' },
   { to: '/app/feedbacks', label: 'Feedbacks' },

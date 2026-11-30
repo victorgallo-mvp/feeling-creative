@@ -10,8 +10,8 @@ import { LinkActions } from '../../components/LinkActions';
 import { AlertsBar } from './AlertsBar';
 import { BatchActions } from '../batches/BatchActions';
 
-const COLUMNS: KanbanStatus[] = ['briefing', 'em_producao', 'enviado_aprovacao', 'aprovado', 'programado'];
-const MANUAL: KanbanStatus[] = ['briefing', 'em_producao', 'programado'];
+const COLUMNS: KanbanStatus[] = ['em_producao', 'enviado_aprovacao', 'aprovado', 'programado'];
+const MANUAL: KanbanStatus[] = ['em_producao', 'programado'];
 const MANAGER_FILTER_KEY = 'feeling_kanban_manager';
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -79,7 +79,7 @@ export function KanbanPage() {
       {showArchived && <p className="text-sm text-neutral-500">Lotes arquivados deste mês: fora do Kanban, mas com artes, respostas, feedback e histórico guardados. Restaure pelo menu ⋯ do card.</p>}
 
       {batches.isLoading ? <Spinner /> : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
           {COLUMNS.map((col) => {
             const items = shown.filter((b) => b.kanban_status === col);
             return (
