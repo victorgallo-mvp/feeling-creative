@@ -81,6 +81,18 @@ Segue o Manual de Marca Feeling 2026: verde `#04D81A` só nos pontos de atençã
 5. Recusas aparecem em **Recusas** no painel. O designer sobe a v2 na arte; ela volta a pendente e o mesmo link passa a mostrar só o que está pendente.
 6. Quando 100% das artes vigentes estão aprovadas, o lote vai sozinho para **Aprovado**; o gestor move para **Programado** manualmente.
 
+### Integração com o Feeling Hub
+
+Módulo à parte em `server/src/hub`, que só lê as tabelas do sistema e só escreve nas tabelas `hub_*`. Não altera fluxo, tela nem regra. Liga apenas com `HUB_URL` + `HUB_API_KEY` no ambiente; sem elas, ou em ambiente local, fica desligado. Este sistema se identifica no hub como `aprovacao`.
+
+- **De-para de clientes:** mora no hub (ficha do cliente → Ligar, ou `PUT /clients/{id}/refs/aprovacao` com o id do cliente daqui). O job copia para `hub_client_map` a cada 10 minutos. Cliente sem ligação não é enviado.
+- **Produção por cliente e mês:** a cada 2 minutos o job soma os lotes não arquivados do mês e envia o estado completo (`PUT /content-plans/by-client/{id}/{AAAA-MM}`): `status` (só `em_producao`, `aprovado`, `programado`), `approval` (frase curta) e `data` (estado e detalhe por lote). Só envia quando o conteúdo muda (hash em `hub_sync_state`). Vale do mês anterior em diante.
+- **Precedência:** registro em `churn` no hub não é tocado; registro em `programado` no hub mantém o status de lá e recebe só o detalhe. Nunca escreve `planejado`, quantidades planejadas nem link de cronograma.
+- **Pedido de ajuste:** lote com arte recusada vira alerta na linha do tempo do cliente (`key` `aprovacao:lote:{id}`), atualizado para `tratado` quando tudo é aprovado ou o lote é arquivado/excluído.
+- **Falhas:** hub fora do ar gera log e nova tentativa com espera crescente (`last_error` nas tabelas `hub_*`); nunca afeta o painel nem o link do cliente.
+
+`npm run hub:sync -w server` roda um envio na hora; `npm test -w server` roda os testes das regras.
+
 ### Dash
 
 Página **Dash** (`/app/dash`, `GET /api/dashboard?month&year`): contratado x entregue por cliente no mês do lote, com filtros por responsável, gestor de tráfego e situação. "Entregue" = arte aprovada (pelo cliente ou por prazo). Feed = estáticas + carrosséis; vídeos = vídeo + vídeo para análise; stories contam como entregues com ao menos um aprovado; artes avulsas mostram só o contratado, porque a arte não tem marcação de avulsa. Lotes arquivados ficam de fora e cliente removido aparece até o mês da remoção. Depende do escopo preenchido no cadastro do cliente.

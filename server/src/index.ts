@@ -6,6 +6,7 @@ import { config } from './config.js';
 import { HttpError } from './errors.js';
 import { storageRoot } from './services/storage/index.js';
 import { scheduleAutoApprove } from './services/autoApprove.js';
+import { scheduleHubSync } from './hub/sync.js';
 import { authRouter } from './routes/auth.js';
 import { usersRouter } from './routes/users.js';
 import { clientsRouter } from './routes/clients.js';
@@ -60,4 +61,5 @@ app.listen(config.port, "0.0.0.0", () => {
   console.log(`API em ${config.apiUrl} (porta ${config.port}) · uploads em ${path.resolve(storageRoot)}`);
   scheduleAutoApprove();
   console.log(`Job de auto-aprovação agendado: "${config.autoApproveCron}" (America/Sao_Paulo)`);
+  scheduleHubSync();
 });

@@ -8,7 +8,9 @@
     "start": "node-pg-migrate up -m migrations --no-check-order && node dist/seed.js && node dist/index.js",
     "migrate": "node-pg-migrate up -m migrations",
     "migrate:down": "node-pg-migrate down -m migrations",
-    "seed": "tsx src/seed.ts"
+    "seed": "tsx src/seed.ts",
+    "hub:sync": "tsx src/hub/run-once.ts",
+    "test": "node --import tsx --test src/hub/*.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
