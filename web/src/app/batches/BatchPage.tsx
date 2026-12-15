@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
-import type { BatchDetail, Creative, CreativeType, VideoNote } from '../../api/types';
+import type { BatchDetail, BatchSummary, Creative, CreativeType, VideoNote } from '../../api/types';
 import { Avatar, Badge, Button, Empty, Field, Input, Modal, Select, Spinner, Stars, Textarea } from '../../components/ui';
 import { EVENT_LABEL, KANBAN_LABEL, REASON_LABEL, STATUS_LABEL, TYPE_LABEL, fmtDate, fmtTime, monthLabel } from '../../lib/format';
 import { toast, toastError } from '../../components/toastStore';
 import { LinkActions, copyText } from '../../components/LinkActions';
 import { ArrowButton } from '../../components/CarouselArrows';
 import { BatchActions } from './BatchActions';
+import { ClientSwitcher } from '../../components/ClientPicker';
+import { kanbanFilter, loadKanbanView, loadManagerFilter } from '../../lib/kanbanView';
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4';
 
@@ -69,9 +71,12 @@ export function BatchPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <Link to="/app" className="text-sm text-neutral-500 hover:text-neutral-900">← Kanban</Link>
-        <Avatar src={b.client_logo_url} name={b.client_name} size={40} />
-        <div>
+        <ClientSwitcher batch={b}>
+          <Avatar src={b.client_logo_url} name={b.client_name} size={40} />
           <h1 className="display text-3xl text-black">{b.client_name} <span className="text-neutral-400">·</span> {monthLabel(b.month, b.year)}</h1>
+        </ClientSwitcher>
+        <Neighbors batch={b} />
+        <div className="order-last basis-full">
           <BatchTitle batch={b} onChange={refresh} />
           <div className="flex flex-wrap items-center gap-2 text-sm text-neutral-500">
             <Badge tone={b.kanban_status === 'aprovado' ? 'green' : b.kanban_status === 'enviado_aprovacao' ? 'amber' : 'neutral'}>{KANBAN_LABEL[b.kanban_status]}</Badge>
@@ -81,6 +86,7 @@ export function BatchPage() {
             {b.link_sent_at && <span>· link enviado {fmtDate(b.link_sent_at, true)}</span>}
             {b.viewed_at && <span>· aberto {fmtDate(b.viewed_at, true)}</span>}
             {b.submitted_at && <span>· enviado pelo cliente {fmtDate(b.submitted_at, true)}</span>}
+            {!removed && <Link to={`/app/clientes/${b.client_id}`} className="underline hover:text-neutral-900">página do cliente</Link>}
           </div>
         </div>
         <div className="flex-1" />
@@ -376,5 +382,30 @@ function BatchTitle({ batch, onChange }: { batch: BatchDetail; onChange: () => v
     <button onClick={() => setEditing(true)} className="mt-0.5 text-sm text-neutral-500 hover:text-neutral-900" title="Renomear lote">
       {batch.title ? batch.title : <span className="italic">sem nome</span>} <span className="text-xs">✎</span>
     </button>
+  );
+}
+
+/**
+ * Setas para o lote anterior / próximo do mesmo mês, na ordem do Kanban (nome do cliente) e
+ * respeitando os filtros que estão ligados lá. Se o lote atual está fora do filtro, usa o mês todo.
+ */
+function Neighbors({ batch }: { batch: BatchDetail }) {
+  const nav = useNavigate();
+  const lots = useQuery({ queryKey: ['batches', batch.month, batch.year, false], queryFn: () => api.get<BatchSummary[]>(`/api/batches?month=${batch.month}&year=${batch.year}`) });
+  const all = lots.data ?? [];
+  const view = loadKanbanView();
+  const filtered = all.filter(kanbanFilter({ search: view?.search ?? '', clients: view?.clients ?? [] }, loadManagerFilter()));
+  const list = filtered.some((l) => l.id === batch.id) ? filtered : all;
+  const i = list.findIndex((l) => l.id === batch.id);
+  if (i < 0 || list.length < 2) return null;
+  const prev = list[i - 1], next = list[i + 1];
+  const name = (l: BatchSummary) => `${l.client_name}${l.title ? ` · ${l.title}` : l.kind === 'video' ? ' · vídeo' : ''}`;
+  const cls = 'rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm leading-none text-neutral-700 hover:bg-neutral-100 disabled:opacity-30';
+  return (
+    <div className="flex items-center gap-1" title={`Lote ${i + 1} de ${list.length} em ${monthLabel(batch.month, batch.year)}`}>
+      <button type="button" className={cls} disabled={!prev} onClick={() => prev && nav(`/app/lotes/${prev.id}`)} title={prev ? `Anterior: ${name(prev)}` : 'Primeiro da lista'}>‹</button>
+      <span className="text-xs text-neutral-400">{i + 1}/{list.length}</span>
+      <button type="button" className={cls} disabled={!next} onClick={() => next && nav(`/app/lotes/${next.id}`)} title={next ? `Próximo: ${name(next)}` : 'Último da lista'}>›</button>
+    </div>
   );
 }

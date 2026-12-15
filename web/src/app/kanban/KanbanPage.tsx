@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from 'react';
+import { useEffect, useState, type DragEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
@@ -8,32 +8,35 @@ import { KANBAN_LABEL, MONTHS, daysAgo } from '../../lib/format';
 import { toast, toastError } from '../../components/toastStore';
 import { LinkActions } from '../../components/LinkActions';
 import { AlertsBar } from './AlertsBar';
+import { ClientChips, ClientFilter } from '../../components/ClientPicker';
+import { kanbanFilter, loadKanbanView, loadManagerFilter, saveKanbanView, saveManagerFilter } from '../../lib/kanbanView';
 import { BatchActions } from '../batches/BatchActions';
 
 const COLUMNS: KanbanStatus[] = ['em_producao', 'enviado_aprovacao', 'aprovado', 'programado'];
 const MANUAL: KanbanStatus[] = ['em_producao', 'programado'];
-const MANAGER_FILTER_KEY = 'feeling_kanban_manager';
-const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export function KanbanPage() {
   const now = new Date();
-  const [month, setMonth] = useState(now.getMonth() + 1);
-  const [year, setYear] = useState(now.getFullYear());
+  // Mês, busca e clientes escolhidos ficam lembrados ao abrir um lote e voltar (só no próprio dia).
+  const [saved] = useState(loadKanbanView);
+  const [month, setMonth] = useState(saved?.month ?? now.getMonth() + 1);
+  const [year, setYear] = useState(saved?.year ?? now.getFullYear());
   const [creating, setCreating] = useState<BatchKind | null>(null);
   const [showArchived, setShowArchived] = useState(false);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(saved?.search ?? '');
+  const [clients, setClients] = useState<number[]>(saved?.clients ?? []);
+  useEffect(() => saveKanbanView({ month, year, search, clients }), [month, year, search, clients]);
   // Filtro por gestor responsável: '' = todos, 'none' = clientes sem responsável. A escolha fica lembrada neste navegador.
-  const [manager, setManagerState] = useState<string>(() => { try { return localStorage.getItem(MANAGER_FILTER_KEY) ?? ''; } catch { return ''; } });
-  const setManager = (v: string) => { setManagerState(v); try { if (v) localStorage.setItem(MANAGER_FILTER_KEY, v); else localStorage.removeItem(MANAGER_FILTER_KEY); } catch { /* sem storage: só não lembra */ } };
+  const [manager, setManagerState] = useState<string>(loadManagerFilter);
+  const setManager = (v: string) => { setManagerState(v); saveManagerFilter(v); };
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<User[]>('/api/users') });
-  const byManager = (b: BatchSummary) => !manager || (manager === 'none' ? b.manager_id == null : String(b.manager_id) === manager);
-  // Busca única: cliente, nome do lote ou responsável, sem diferenciar acentos nem maiúsculas.
-  const term = norm(search.trim());
-  const bySearch = (b: BatchSummary) => !term || norm(`${b.client_name} ${b.title ?? ''} ${b.manager_name ?? ''} ${b.instagram_handle ?? ''}`).includes(term);
+  // Busca única (cliente, nome do lote ou responsável, sem diferenciar acentos nem maiúsculas) + responsável + clientes.
+  const term = search.trim();
+  const visible = kanbanFilter({ search, clients }, manager);
   const qc = useQueryClient();
   const batches = useQuery({ queryKey: ['batches', month, year, showArchived], queryFn: () => api.get<BatchSummary[]>(`/api/batches?month=${month}&year=${year}${showArchived ? '&archived=1' : ''}`) });
   const archivedCount = useQuery({ queryKey: ['batches', 'archived-count', month, year], queryFn: () => api.get<BatchSummary[]>(`/api/batches?month=${month}&year=${year}&archived=1`), select: (d) => d.length });
-  const shown = (batches.data ?? []).filter((b) => byManager(b) && bySearch(b));
+  const shown = (batches.data ?? []).filter(visible);
 
   const move = useMutation({
     mutationFn: ({ id, status }: { id: number; status: KanbanStatus }) => api.patch(`/api/batches/${id}/kanban`, { kanban_status: status }),
@@ -64,6 +67,7 @@ export function KanbanPage() {
             {users.data?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             <option value="none">Sem responsável</option>
           </Select>
+          <ClientFilter value={clients} onChange={setClients} />
         </div>
         <button type="button" onClick={() => setShowArchived((v) => !v)} className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${showArchived ? 'bg-neutral-900 text-white' : 'text-neutral-500 hover:bg-neutral-100'}`}>
           {showArchived ? '← Voltar ao Kanban' : `Arquivados${archivedCount.data ? ` (${archivedCount.data})` : ''}`}
@@ -74,7 +78,8 @@ export function KanbanPage() {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por cliente, lote ou responsável…" className="w-full max-w-md" />
-        {(term || manager) && <span className="text-xs text-neutral-500">{shown.length} de {batches.data?.length ?? 0} lote{(batches.data?.length ?? 0) === 1 ? '' : 's'}{term && <> · <button className="underline" onClick={() => setSearch('')}>limpar busca</button></>}</span>}
+        <ClientChips value={clients} onChange={setClients} />
+        {(term || manager || clients.length > 0) && <span className="text-xs text-neutral-500">{shown.length} de {batches.data?.length ?? 0} lote{(batches.data?.length ?? 0) === 1 ? '' : 's'}{term && <> · <button className="underline" onClick={() => setSearch('')}>limpar busca</button></>}</span>}
       </div>
       {showArchived && <p className="text-sm text-neutral-500">Lotes arquivados deste mês: fora do Kanban, mas com artes, respostas, feedback e histórico guardados. Restaure pelo menu ⋯ do card.</p>}
 
