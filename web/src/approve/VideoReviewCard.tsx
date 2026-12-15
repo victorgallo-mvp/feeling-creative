@@ -48,7 +48,7 @@ export function VideoReviewCard({ c, compact }: { c: PublicCreative; compact?: b
         {notes.length > 0 && <span className="text-[11px] text-neutral-400">{notes.length} marcaç{notes.length === 1 ? 'ão' : 'ões'}</span>}
       </div>
 
-      <div className="relative w-full shrink-0 bg-black" onPointerDownCapture={stop}>
+      <div data-no-drag className="relative w-full shrink-0 bg-black">
         {asset ? (
           <video ref={videoRef} src={asset.url} controls={!compact} playsInline preload="metadata" className="mx-auto max-h-[46vh] w-full object-contain"
             onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} />

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion';
+import { AnimatePresence, motion, useDragControls, useMotionValue, useTransform, type PanInfo } from 'framer-motion';
 import type { PublicCreative, RejectReason } from '../api/types';
 import { PostCard } from './PostCard';
 import { RejectSheet } from './RejectSheet';
@@ -107,6 +107,10 @@ function TopCard({ c, client, width, exit, dragEnabled, onApprove, onReject }: {
 }) {
   const decideAt = width * DECIDE_RATIO;
   const x = useMotionValue(0);
+  // O arraste começa por aqui, e não em qualquer toque no card: toque em cima de um player
+  // ([data-no-drag]) fica inteiro com o vídeo. Antes o início do toque era barrado para não
+  // arrastar o card, e sem ele o botão de play do Safari no iPhone não respondia.
+  const dragControls = useDragControls();
   const rotate = useTransform(x, [-width, width], [-12, 12]);
   const okOpacity = useTransform(x, [decideAt * 0.25, decideAt], [0, 1]);
   const noOpacity = useTransform(x, [-decideAt, -decideAt * 0.25], [1, 0]);
@@ -128,6 +132,9 @@ function TopCard({ c, client, width, exit, dragEnabled, onApprove, onReject }: {
       className="absolute inset-0 cursor-grab active:cursor-grabbing"
       style={{ x, rotate, touchAction: 'pan-y' }}
       drag={dragEnabled ? 'x' : false}
+      dragControls={dragControls}
+      dragListener={false}
+      onPointerDown={(e) => { if (dragEnabled && !(e.target as Element).closest('[data-no-drag]')) dragControls.start(e); }}
       dragDirectionLock
       dragSnapToOrigin
       dragMomentum={false}

@@ -33,7 +33,7 @@ export function PostCard({ c, client, compact }: { c: PublicCreative; client: { 
 
       <div className="relative aspect-[4/5] w-full shrink-0 overflow-hidden bg-neutral-100">
         {asset?.mime.startsWith('video') ? (
-          <video src={asset.url} controls playsInline preload="metadata" className="h-full w-full object-contain" onPointerDownCapture={(e) => e.stopPropagation()} />
+          <video data-no-drag src={asset.url} controls playsInline preload="metadata" className="h-full w-full object-contain" />
         ) : (
           <AnimatePresence initial={false} mode="popLayout">
             <motion.img key={asset?.id} src={asset?.url} draggable={false} className="absolute inset-0 h-full w-full object-cover"
